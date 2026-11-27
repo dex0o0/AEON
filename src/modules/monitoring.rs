@@ -210,10 +210,7 @@ pub fn moncpu(state: &mut Systate, icpu: &mut Icpu, value: f32) {
             if elapsed >= Duration::from_secs(10) {
                 let already_warned = icpu.cpu_warning_active.load(Ordering::SeqCst);
                 if !already_warned {
-                    let massage = format!(
-                        "your CPU for 5 secend is high\n=>{}%",
-                        state.sys.global_cpu_usage()
-                    );
+                    let massage = format!("your CPU 5s high {:.2}%", state.sys.global_cpu_usage());
                     notif_log_sys!(massage);
                     icpu.cpu_warning_active.store(true, Ordering::SeqCst);
                 }
