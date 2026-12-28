@@ -6,7 +6,7 @@ The GitHub release workflow currently publishes a Linux x86-64 GNU bundle. It co
 
 - The `AEON` daemon, `aeoncli`, and `aeon_guardian` executables under `bin/`.
 - The executable `install.AEON.sh` installer.
-- The README, MIT license, architecture, IPC, and backup documentation.
+- The README, MIT license, contributing guide, roadmap, and architecture, IPC, backup, and release documentation.
 - `BUILD-INFO.txt`, containing the version tag, source commit, and target triple.
 - A detached SHA-256 checksum file alongside the archive.
 

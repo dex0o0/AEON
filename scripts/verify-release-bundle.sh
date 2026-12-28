@@ -41,7 +41,7 @@ for file in bin/AEON bin/aeoncli bin/aeon_guardian install.AEON.sh; do
     exit 1
   }
 done
-for file in README.md LICENSE BUILD-INFO.txt docs/architecture.md docs/backup.md docs/ipc-protocol.md docs/releasing.md; do
+for file in README.md LICENSE CONTRIBUTING.md ROADMAP.md BUILD-INFO.txt docs/architecture.md docs/backup.md docs/ipc-protocol.md docs/releasing.md; do
   [[ -f "$BUNDLE/$file" ]] || {
     printf '[ERROR] Missing release documentation or metadata: %s\n' "$file" >&2
     exit 1

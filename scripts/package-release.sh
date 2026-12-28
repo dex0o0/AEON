@@ -35,7 +35,7 @@ for binary in AEON aeoncli aeon_guardian; do
   fi
 done
 
-for file in install.AEON.sh README.md LICENSE; do
+for file in install.AEON.sh README.md LICENSE CONTRIBUTING.md ROADMAP.md; do
   if [[ ! -f "$SOURCE_ROOT/$file" ]]; then
     printf '[ERROR] Required release file is missing: %s\n' "$SOURCE_ROOT/$file" >&2
     exit 1
@@ -58,7 +58,7 @@ install -m 0755 "$BINARY_DIR/AEON" "$PACKAGE_DIR/bin/AEON"
 install -m 0755 "$BINARY_DIR/aeoncli" "$PACKAGE_DIR/bin/aeoncli"
 install -m 0755 "$BINARY_DIR/aeon_guardian" "$PACKAGE_DIR/bin/aeon_guardian"
 install -m 0755 "$SOURCE_ROOT/install.AEON.sh" "$PACKAGE_DIR/install.AEON.sh"
-install -m 0644 "$SOURCE_ROOT/README.md" "$SOURCE_ROOT/LICENSE" "$PACKAGE_DIR/"
+install -m 0644 "$SOURCE_ROOT/README.md" "$SOURCE_ROOT/LICENSE" "$SOURCE_ROOT/CONTRIBUTING.md" "$SOURCE_ROOT/ROADMAP.md" "$PACKAGE_DIR/"
 cp -R -- "$SOURCE_ROOT/docs" "$PACKAGE_DIR/docs"
 
 {
