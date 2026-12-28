@@ -1,6 +1,5 @@
 #[macro_use]
 pub mod macros;
-
 pub mod daemon {
     pub mod core;
     pub mod log;
@@ -14,8 +13,8 @@ pub mod modules {
 pub mod port {
     pub mod scan;
 }
-
 pub mod socket {
     pub mod handler;
     pub mod lib;
+    pub mod protocol;
 }

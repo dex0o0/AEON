@@ -11,7 +11,7 @@ AEON is a Linux-oriented Rust project that currently builds three binaries from 
   Disk capacity is refreshed before each check. Each mount point receives its own low-space state; a warning is sent at 90% usage, repeated every 30 minutes while still critical, and reset when the mount recovers or disappears. Sustained critical CPU usage uses a concise notification.
 - `src/modules/scan_sys.rs` gathers static system information.
 - `src/modules/backup.rs` creates TAR archives and wraps them with the selected compression encoder.
-- `src/socket/` contains the Unix-socket setup and request handling code shared by the daemon and Guardian.
+- `src/socket/` contains bounded Unix-socket framing, command validation, and request handling shared by the daemon and Guardian.
 - `src/port/` contains port-scanning functionality.
 - `install.AEON.sh` builds from the script's own directory, installs binaries and writes systemd units. It expects to be run as the target user; `sudo` is used only for privileged installation operations.
 
@@ -28,6 +28,14 @@ The installer configures the daemon to run as the invoking, non-root user with t
 The network reachability probe validates that its target is an IP address, passes each `ping` option as an individual argument, and enforces a six-second process deadline. The Linux `ping` process is killed if the deadline expires.
 
 Service output is sent to the systemd journal. The installer does not create a per-user logrotate rule because the daemon does not write to the log-file path used by the old installer.
+
+## IPC protocol
+
+AEON uses one newline-delimited UTF-8 frame per Unix-socket connection. Requests are command tokens with no arguments: \`PING\`, \`STATUS\`, \`CPUINFO\`, \`GPUINFO\`, and \`DISKINFO\`. Commands are case-sensitive uppercase ASCII. The request payload is limited to 64 bytes; frames must be newline-terminated and non-empty. A trailing carriage return is accepted for CRLF clients.
+
+The daemon returns \`PONG\` for \`PING\`, JSON for the four information commands, and \`UNKNOWN\` for a syntactically valid but unsupported command. Empty, oversized, invalid-UTF-8, or unterminated frames are rejected and the connection is closed without dispatching a command. Invalid command tokens receive `ERROR`. Response frames are limited to 64 KiB. Each connection carries exactly one request and one response.
+
+The existing Guardian commands and successful response payloads remain unchanged. See [IPC protocol](ipc-protocol.md) for the wire contract and examples.
 
 ## Daemon lifecycle and task supervision
 

@@ -15,7 +15,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 ## Phase 1 — Daemon and IPC hardening
 
 - [x] Replace the fixed `/tmp/AEON.sock` location with a controlled runtime directory and explicit ownership/permissions.
-- [ ] Define and document the socket request/response protocol, including malformed and unknown requests.
+- [x] Define and document the socket request/response protocol, including malformed and unknown requests.
 - [x] Add graceful shutdown and task cancellation to the daemon.
 - [x] Supervise monitoring tasks and surface task failures instead of silently discarding them.
 - [x] Replace Guardian's broad process-name kill with a service-scoped systemd restart, bounded socket requests, and a restart cooldown.

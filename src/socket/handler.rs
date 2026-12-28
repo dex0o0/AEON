@@ -1,6 +1,6 @@
 use std::{fs, path::Path, sync::Arc};
 
-use super::lib::respond;
+use super::{lib::respond, protocol::Request};
 use crate::modules::monitoring::{Icpu, Idisks};
 use nvml_wrapper::Nvml;
 use parking_lot::RwLock;
@@ -63,11 +63,9 @@ pub async fn handler(
     icpu: Arc<RwLock<Icpu>>,
     static_info: Arc<StaticSystemInfo>,
 ) {
-    let cmd = msg.trim();
-
-    match cmd {
-        "PING" => respond(stream, "PING", "PONG").await,
-        "STATUS" => {
+    match Request::parse(msg) {
+        Ok(Request::Ping) => respond(stream, "PING", "PONG").await,
+        Ok(Request::Status) => {
             let disklist = transe_disk(idisk).await;
             let cpuinfo = transe_cpu(icpu, &static_info).await;
             let gpuinfo = transe_gpu(&static_info).await;
@@ -83,28 +81,26 @@ pub async fn handler(
                 respond(stream, "STATUS", &json_data).await;
             }
         }
-        "CPUINFO" => {
+        Ok(Request::CpuInfo) => {
             let cpu = transe_cpu(icpu, &static_info).await;
             if let Ok(json_data) = serde_json::to_string(&cpu) {
                 respond(stream, "CPUINFO", &json_data).await;
             }
         }
-        "GPUINFO" => {
+        Ok(Request::GpuInfo) => {
             let gpu = transe_gpu(&static_info).await;
             if let Ok(json_data) = serde_json::to_string(&gpu) {
                 respond(stream, "GPUINFO", &json_data).await;
             }
         }
-        "DISKINFO" => {
+        Ok(Request::DiskInfo) => {
             let disk = transe_disk(idisk).await;
             if let Ok(json_data) = serde_json::to_string(&disk) {
                 respond(stream, "DISKINFO", &json_data).await;
             }
         }
-        _ => {
-            let error_msg = format!("Error: Unknown command '{}'", cmd);
-            respond(stream, &error_msg, "UNKNOWN").await;
-        }
+        Ok(Request::Unknown) => respond(stream, msg, "UNKNOWN").await,
+        Err(_) => respond(stream, "Malformed request", "ERROR").await,
     }
 }
 
