@@ -67,7 +67,10 @@ pub enum Compression {
 pub enum Config {
     #[command(about = "set cputreshold for sed notification")]
     Cputsh {
-        #[arg(help = "set zone for send notif (CPUtreshold)")]
+        #[arg(
+            value_parser = clap::value_parser!(u8).range(1..=100),
+            help = "CPU warning threshold (1-100 percent)"
+        )]
         value: u8,
     },
     #[command(about = "show status service")]
@@ -83,6 +86,71 @@ pub enum Config {
 #[derive(Deserialize, Serialize, Debug)]
 pub struct DataConf {
     pub cputsh: Option<f32>,
+}
+
+impl DataConf {
+    pub const DEFAULT_CPU_THRESHOLD: f32 = 80.0;
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if let Some(threshold) = self.cputsh
+            && (!threshold.is_finite() || !(1.0..=100.0).contains(&threshold))
+        {
+            return Err("CPU threshold must be a finite number between 1 and 100 percent.");
+        }
+
+        Ok(())
+    }
+
+    pub fn cpu_threshold(&self) -> f32 {
+        self.cputsh.unwrap_or(Self::DEFAULT_CPU_THRESHOLD)
+    }
+}
+
+#[cfg(test)]
+mod config_tests {
+    use super::{Cli, DataConf};
+    use clap::Parser;
+
+    #[test]
+    fn accepts_cpu_threshold_boundaries() {
+        for threshold in [1.0, 80.0, 100.0] {
+            assert!(DataConf {
+                cputsh: Some(threshold)
+            }
+            .validate()
+            .is_ok());
+        }
+    }
+
+    #[test]
+    fn rejects_cpu_thresholds_outside_percentage_range() {
+        for threshold in [0.0, -1.0, 100.1, f32::NAN, f32::INFINITY] {
+            assert!(DataConf {
+                cputsh: Some(threshold)
+            }
+            .validate()
+            .is_err());
+        }
+    }
+
+    #[test]
+    fn missing_cpu_threshold_uses_eighty_percent_default() {
+        let config = DataConf { cputsh: None };
+        assert!(config.validate().is_ok());
+        assert_eq!(config.cpu_threshold(), 80.0);
+    }
+
+    #[test]
+    fn cli_rejects_cpu_thresholds_outside_percentage_range() {
+        assert!(Cli::try_parse_from(["aeoncli", "srv", "cputsh", "0"]).is_err());
+        assert!(Cli::try_parse_from(["aeoncli", "srv", "cputsh", "101"]).is_err());
+    }
+
+    #[test]
+    fn cli_accepts_cpu_threshold_boundaries() {
+        assert!(Cli::try_parse_from(["aeoncli", "srv", "cputsh", "1"]).is_ok());
+        assert!(Cli::try_parse_from(["aeoncli", "srv", "cputsh", "100"]).is_ok());
+    }
 }
 
 // fn get_data(){

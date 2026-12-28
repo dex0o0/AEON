@@ -30,7 +30,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 
 ## Phase 3 — Configuration and CLI
 
-- [ ] Validate configuration values and report parse errors with actionable messages.
+- [x] Validate CPU threshold configuration and report malformed or out-of-range values with actionable errors.
 - [ ] Keep the CLI version synchronized with the Cargo package version.
 - [ ] Add stable machine-readable output for service and monitoring status.
 - [ ] Improve backup exclusions with explicit relative-path or glob semantics, while preserving a clear compatibility story.

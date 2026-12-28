@@ -124,9 +124,26 @@ async fn read_data(path: &PathBuf) -> io::Result<DataConf> {
         }
         tokio::fs::write(path, b"{}").await?;
     }
+
     let data = tokio::fs::read_to_string(path).await?;
-    let json: DataConf = serde_json::from_str(&data).unwrap_or(DataConf { cputsh: Some(80.0) });
-    Ok(json)
+    let config: DataConf = serde_json::from_str(&data).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "invalid configuration file '{}': {error}. Expected a JSON object with an optional numeric cputsh value between 1 and 100.",
+                path.display()
+            ),
+        )
+    })?;
+
+    config.validate().map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("invalid configuration file '{}': {error}", path.display()),
+        )
+    })?;
+
+    Ok(config)
 }
 
 async fn run() -> io::Result<()> {
@@ -139,13 +156,11 @@ async fn run() -> io::Result<()> {
         )
     })?;
     let path_conf = homedir.join(FILE_DATA_PATH);
-    let conf = read_data(&path_conf)
-        .await
-        .unwrap_or(DataConf { cputsh: Some(80.0) });
-    let cputsh = conf.cputsh.unwrap_or_else(|| {
+    let conf = read_data(&path_conf).await?;
+    if conf.cputsh.is_none() {
         eprintln!("CPU threshold is missing from configuration; using 80%.");
-        80.0
-    });
+    }
+    let cputsh = conf.cpu_threshold();
 
     let state = Arc::new(RwLock::new(Systate::default()));
     let idisk = Arc::new(RwLock::new(Idisks::default()));
@@ -513,6 +528,59 @@ async fn serve_socket_client(
 mod tests {
     use super::*;
     use tokio::time::Duration;
+
+    fn temp_config_path() -> PathBuf {
+        let directory = temp_socket_dir();
+        fs::create_dir_all(&directory).unwrap();
+        directory.join("config.json")
+    }
+
+    #[tokio::test]
+    async fn missing_config_uses_default_cpu_threshold() {
+        let path = temp_config_path();
+
+        let config = read_data(&path).await.unwrap();
+
+        assert_eq!(config.cpu_threshold(), 80.0);
+        assert!(path.exists());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn malformed_config_returns_actionable_invalid_data_error() {
+        let path = temp_config_path();
+        fs::write(&path, b"{ invalid").unwrap();
+
+        let error = read_data(&path).await.unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("invalid configuration file"));
+        assert!(error.to_string().contains("cputsh"));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn out_of_range_config_threshold_is_rejected() {
+        let path = temp_config_path();
+        fs::write(&path, br#"{"cputsh": 125}"#).unwrap();
+
+        let error = read_data(&path).await.unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("between 1 and 100 percent"));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn null_config_threshold_uses_default() {
+        let path = temp_config_path();
+        fs::write(&path, br#"{"cputsh": null}"#).unwrap();
+
+        let config = read_data(&path).await.unwrap();
+
+        assert_eq!(config.cpu_threshold(), 80.0);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
 
     #[tokio::test]
     async fn bound_socket_removes_its_socket_path_on_drop() {
