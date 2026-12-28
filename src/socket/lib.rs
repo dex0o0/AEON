@@ -262,8 +262,8 @@ mod tests {
         path
     }
 
-    #[test]
-    fn creates_missing_parent_directories_with_private_permissions() {
+    #[tokio::test]
+    async fn creates_missing_parent_directories_with_private_permissions() {
         let dir = temp_test_dir();
         let parent = dir.join("runtime").join("aeon");
         let path = parent.join("AEON.sock");
@@ -277,8 +277,8 @@ mod tests {
         fs::remove_dir_all(&dir).expect("temporary directory should be removed");
     }
 
-    #[test]
-    fn preserves_permissions_of_an_existing_parent_directory() {
+    #[tokio::test]
+    async fn preserves_permissions_of_an_existing_parent_directory() {
         let dir = temp_test_dir();
         let parent = dir.join("aeon");
         fs::create_dir(&parent).expect("parent directory should be created");
