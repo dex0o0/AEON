@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     net::IpAddr,
     sync::{
@@ -14,11 +14,83 @@ use tokio::{process::Command, time::timeout};
 static NETWORK_IS_UP: AtomicBool = AtomicBool::new(false);
 static MEM_WARNING_ACTIVE: AtomicBool = AtomicBool::new(false);
 
+const DISK_WARNING_THRESHOLD: f64 = 0.90;
+const DISK_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DiskWarning {
+    mount_point: String,
+    usage_percent: u8,
+}
+
+impl DiskWarning {
+    fn from_usage(mount_point: String, total_space: u64, available_space: u64) -> Option<Self> {
+        if total_space == 0 {
+            return None;
+        }
+
+        let used_space = total_space.saturating_sub(available_space);
+        let usage_ratio = used_space as f64 / total_space as f64;
+        if usage_ratio < DISK_WARNING_THRESHOLD {
+            return None;
+        }
+
+        Some(Self {
+            mount_point,
+            usage_percent: (usage_ratio * 100.0).round().clamp(0.0, 100.0) as u8,
+        })
+    }
+}
+
+#[derive(Debug, Default)]
+struct DiskWarningTracker {
+    last_notified: HashMap<String, Instant>,
+}
+
+impl DiskWarningTracker {
+    fn update(&mut self, active_warnings: &[DiskWarning], now: Instant) -> Vec<String> {
+        let active_mount_points: HashSet<&str> = active_warnings
+            .iter()
+            .map(|warning| warning.mount_point.as_str())
+            .collect();
+
+        // Clear resolved or removed mounts so a future warning is sent immediately.
+        self.last_notified
+            .retain(|mount_point, _| active_mount_points.contains(mount_point.as_str()));
+
+        active_warnings
+            .iter()
+            .filter_map(|warning| {
+                let reminder_due =
+                    self.last_notified
+                        .get(&warning.mount_point)
+                        .is_none_or(|last_sent| {
+                            now.saturating_duration_since(*last_sent)
+                                >= DISK_WARNING_REPEAT_INTERVAL
+                        });
+
+                if !reminder_due {
+                    return None;
+                }
+
+                self.last_notified.insert(warning.mount_point.clone(), now);
+
+                Some(format!(
+                    "Low disk space: {} is {}% full.",
+                    warning.mount_point, warning.usage_percent
+                ))
+            })
+            .collect()
+    }
+}
+
 #[derive(Debug)]
 pub struct Idisks {
     pub disk: Mutex<Disks>,
+    // Kept as a summary for existing callers of the monitoring state.
     pub disk_warining_active: AtomicBool,
     pub disks_fill: Vec<String>,
+    disk_warning_tracker: DiskWarningTracker,
 }
 
 #[derive(Debug)]
@@ -73,6 +145,7 @@ impl Default for Idisks {
             disk: Mutex::new(Disks::new_with_refreshed_list()),
             disk_warining_active: AtomicBool::new(false),
             disks_fill: Vec::new(),
+            disk_warning_tracker: DiskWarningTracker::default(),
         }
     }
 }
@@ -116,8 +189,8 @@ pub fn moncpu(state: &mut Systate, icpu: &mut Icpu, value: f32) {
                 let already_notifed = icpu.cpu_100_notif.load(Ordering::SeqCst);
 
                 if !already_notifed {
-                    let massage = format!("oh your CPU max usage:{:.2}%", cpu_usage);
-                    notif_log_sys!(massage);
+                    let message = cpu_critical_message(cpu_usage);
+                    notif_log_sys!(message);
                     icpu.cpu_100_notif.store(true, Ordering::SeqCst);
                 }
             }
@@ -174,50 +247,41 @@ pub fn moncpu(state: &mut Systate, icpu: &mut Icpu, value: f32) {
 
 //check DISK usage
 pub fn check_disk(state: &mut Idisks) {
-    // let disks = Disks::new_with_refreshed_list();
+    let active_warnings = {
+        let mut disks = state.disk.lock().unwrap();
+        disks.refresh(false);
 
-    state.disk.lock().unwrap().iter().for_each(|disk| {
-        let total = disk.total_space();
-        let free_space = disk.available_space();
-        let use_space = total - free_space;
-        let zone90 = total as f32 * 0.9;
-        let montpoint = disk.mount_point().display();
+        disks
+            .iter()
+            .filter_map(|disk| {
+                DiskWarning::from_usage(
+                    disk.mount_point().display().to_string(),
+                    disk.total_space(),
+                    disk.available_space(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
 
-        if use_space as f32 >= zone90 {
-            let masssage = format!(
-                "storage space filling\n\
-                disk\ttotal\tusage\tfree\n\
-                {}\t{:.2}G\t{:.2}G\t{:.2}G\t{}",
-                disk.name().to_string_lossy(),
-                (total as f32 / 1024.0 / 1024.0 / 1024.0),
-                (use_space as f32 / 1024.0 / 1024.0 / 1024.0),
-                (free_space as f32 / 1024.0 / 1024.0 / 1024.0),
-                montpoint
-            );
+    let now = Instant::now();
+    let notifications = state.disk_warning_tracker.update(&active_warnings, now);
 
-            let body = format!(
-                "disk:{},is filling please check",
-                disk.name().to_string_lossy()
-            );
-            if !state.disks_fill.contains(&body) {
-                state.disks_fill.push(body);
-            }
-            log_sys!("{}", masssage);
-        } else {
-            // state.disk_warining_active.store(false, Ordering::SeqCst);
-        }
-    });
+    state
+        .disk_warining_active
+        .store(!active_warnings.is_empty(), Ordering::SeqCst);
+    state.disks_fill = active_warnings
+        .iter()
+        .map(|warning| format!("{} ({}% used)", warning.mount_point, warning.usage_percent))
+        .collect();
 
-    if !state.disks_fill.is_empty() {
-        if !state.disk_warining_active.load(Ordering::SeqCst) {
-            state.disks_fill.iter().for_each(|fdisk| {
-                notif_send!("{}", fdisk);
-            });
-            state.disk_warining_active.store(true, Ordering::SeqCst);
-        }
-    } else {
-        state.disk_warining_active.store(false, Ordering::SeqCst);
+    for message in notifications {
+        notif_send!("{}", message);
+        log_sys!("{}", message);
     }
+}
+
+fn cpu_critical_message(cpu_usage: f32) -> String {
+    format!("CPU usage critical: {:.0}%.", cpu_usage)
 }
 
 //check MEMORY usage
@@ -506,5 +570,99 @@ fn is_overhead_cpu(raw_core: f32, num_core: f32) -> IsOverheadCpu {
             value: total_cpu_usage,
             status: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod notification_tests {
+    use super::{
+        DISK_WARNING_REPEAT_INTERVAL, DiskWarning, DiskWarningTracker, cpu_critical_message,
+    };
+    use std::time::{Duration, Instant};
+
+    fn warning(mount_point: &str, usage_percent: u8) -> DiskWarning {
+        DiskWarning {
+            mount_point: mount_point.to_string(),
+            usage_percent,
+        }
+    }
+
+    #[test]
+    fn disk_warning_threshold_is_ninety_percent() {
+        assert!(DiskWarning::from_usage("/".into(), 100, 10).is_some());
+        assert!(DiskWarning::from_usage("/".into(), 100, 11).is_none());
+        assert!(DiskWarning::from_usage("/".into(), 0, 0).is_none());
+    }
+
+    #[test]
+    fn sends_a_disk_warning_the_first_time_it_becomes_critical() {
+        let mut tracker = DiskWarningTracker::default();
+        let now = Instant::now();
+
+        let messages = tracker.update(&[warning("/", 95)], now);
+
+        assert_eq!(messages, ["Low disk space: / is 95% full."]);
+    }
+
+    #[test]
+    fn repeats_disk_warning_after_the_reminder_interval() {
+        let mut tracker = DiskWarningTracker::default();
+        let now = Instant::now();
+        let active = [warning("/home", 97)];
+
+        assert_eq!(tracker.update(&active, now).len(), 1);
+        assert!(
+            tracker
+                .update(
+                    &active,
+                    now + DISK_WARNING_REPEAT_INTERVAL - Duration::from_secs(1)
+                )
+                .is_empty()
+        );
+
+        let reminders = tracker.update(&active, now + DISK_WARNING_REPEAT_INTERVAL);
+        assert_eq!(reminders, ["Low disk space: /home is 97% full."]);
+    }
+
+    #[test]
+    fn resolved_disk_warning_is_reset_and_notifies_again_if_it_reappears() {
+        let mut tracker = DiskWarningTracker::default();
+        let now = Instant::now();
+        let active = [warning("/", 92)];
+
+        assert_eq!(tracker.update(&active, now).len(), 1);
+        assert!(
+            tracker
+                .update(&[], now + Duration::from_secs(60))
+                .is_empty()
+        );
+
+        let notifications = tracker.update(&active, now + Duration::from_secs(120));
+        assert_eq!(notifications.len(), 1);
+    }
+
+    #[test]
+    fn tracks_each_mount_point_independently() {
+        let mut tracker = DiskWarningTracker::default();
+        let now = Instant::now();
+        let both = [warning("/", 95), warning("/home", 96)];
+
+        assert_eq!(tracker.update(&both, now).len(), 2);
+        assert!(
+            tracker
+                .update(&[warning("/", 95)], now + Duration::from_secs(60))
+                .is_empty()
+        );
+
+        let home_returns = tracker.update(
+            &[warning("/", 95), warning("/home", 96)],
+            now + Duration::from_secs(120),
+        );
+        assert_eq!(home_returns, ["Low disk space: /home is 96% full."]);
+    }
+
+    #[test]
+    fn cpu_critical_notification_is_short_and_clear() {
+        assert_eq!(cpu_critical_message(100.0), "CPU usage critical: 100%.");
     }
 }

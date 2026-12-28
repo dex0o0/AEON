@@ -39,6 +39,8 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 ## Phase 4 — Monitoring and observability
 
 - [ ] Add tests around CPU, memory, disk, network, process, and GPU data conversion.
+- [x] Refresh disk capacity data and send independent 30-minute reminders while a mount remains at least 90% full; reset its warning state after recovery.
+- [x] Shorten the sustained 100% CPU notification to a single-line critical-usage message.
 - [x] Fix and test network probe argument handling, IP validation, and process timeout behavior.
 - [ ] Define metric units, sampling intervals, and unavailable-device behavior.
 - [ ] Add structured logs and consistent error reporting across daemon modules.
