@@ -33,6 +33,11 @@ See [the architecture overview](docs/architecture.md) for component boundaries a
 ## Requirements
 
 - Linux
+For prebuilt GitHub release bundles:
+- Linux x86_64 with systemd
+- sudo access for system installation
+
+For source builds:
 - A stable Rust toolchain with Rust 2024 edition support
 - Cargo
 - A working native build toolchain for dependencies that require native compilation
@@ -104,7 +109,7 @@ chmod +x ./install.AEON.sh
 ./install.AEON.sh
 ```
 
-The installer enables and restarts both services. Preview the planned installation without compiling or changing system state:
+The installer enables and restarts both services. When run from a source checkout, it builds the three binaries with Cargo. When run from a GitHub release bundle, it detects the bundled executables under `bin/` and installs them directly, so Rust and Cargo are not required. Preview the planned installation without changing system state:
 
 ```bash
 ./install.AEON.sh --dry-run
@@ -120,7 +125,7 @@ Use `--uninstall --dry-run` to preview removal first. Uninstall stops and disabl
 
 ## CI and releases
 
-GitHub Actions runs formatting checks, Clippy, tests, and a release build for pull requests targeting `master`, pushes to `master`, and version tags. On Ubuntu, CI also creates each backup format with `aeoncli`, lists and extracts it with the system `tar` utility, and compares the restored file with its source. Pushing a tag matching `v*` starts the release workflow, which publishes a Linux `x86_64-unknown-linux-gnu` archive containing the three binaries, README, and license, together with a SHA-256 checksum.
+GitHub Actions runs formatting checks, Clippy, tests, installer checks, and a release build for pull requests targeting `master`, pushes to `master`, and version tags. On Ubuntu, CI also creates each backup format with `aeoncli`, lists and extracts it with the system `tar` utility, and compares the restored file with its source. Pushing a tag matching `v*` starts the release workflow, which publishes one Linux `x86_64-unknown-linux-gnu` archive containing the three binaries, installer, README, license, and documentation, together with a SHA-256 checksum. The release workflow validates the extracted bundle by running the installer's dry-run mode before publishing it. See [Release and installation guide](docs/releasing.md).
 
 ## Documentation
 

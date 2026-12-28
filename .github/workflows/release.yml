@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    name: Build Linux release assets
+    name: Build and publish Linux release bundle
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -24,6 +24,12 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check installer syntax
+        run: bash -n install.AEON.sh
+
+      - name: Test installer behavior
+        run: bash scripts/test-installer.sh
+
       - name: Run Clippy
         run: cargo clippy --locked --all-targets --all-features
 
@@ -36,19 +42,56 @@ jobs:
       - name: Verify backup formats with system tar
         run: bash scripts/verify-backup-formats.sh target/release/aeoncli
 
-      - name: Package binaries and checksums
+      - name: Package binaries, installer, and documentation
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist
-          cp target/release/AEON target/release/aeoncli target/release/aeon_guardian dist/
-          cp README.md LICENSE dist/
-          archive="aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
-          tar -czf "dist/${archive}" -C dist AEON aeoncli aeon_guardian README.md LICENSE
+
+          PACKAGE_NAME="aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
+          PACKAGE_DIR="dist/${PACKAGE_NAME}"
+
+          mkdir -p "${PACKAGE_DIR}/bin"
+          install -m 0755 target/release/AEON "${PACKAGE_DIR}/bin/AEON"
+          install -m 0755 target/release/aeoncli "${PACKAGE_DIR}/bin/aeoncli"
+          install -m 0755 target/release/aeon_guardian "${PACKAGE_DIR}/bin/aeon_guardian"
+          install -m 0755 install.AEON.sh "${PACKAGE_DIR}/install.AEON.sh"
+          install -m 0644 README.md LICENSE "${PACKAGE_DIR}/"
+          cp -R docs "${PACKAGE_DIR}/docs"
+
+          {
+            printf 'version=%s\n' "${GITHUB_REF_NAME}"
+            printf 'commit=%s\n' "${GITHUB_SHA}"
+            printf 'target=%s\n' "x86_64-unknown-linux-gnu"
+          } > "${PACKAGE_DIR}/BUILD-INFO.txt"
+
+          archive="dist/${PACKAGE_NAME}.tar.gz"
+          tar -czf "${archive}" -C dist "${PACKAGE_NAME}"
           (
             cd dist
-            sha256sum "${archive}" > "${archive}.sha256"
+            sha256sum "${PACKAGE_NAME}.tar.gz" > "${PACKAGE_NAME}.tar.gz.sha256"
           )
+
+      - name: Verify extracted release bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PACKAGE_NAME="aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
+          VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "${VERIFY_DIR}"' EXIT
+
+          tar -xzf "dist/${PACKAGE_NAME}.tar.gz" -C "${VERIFY_DIR}"
+          BUNDLE="${VERIFY_DIR}/${PACKAGE_NAME}"
+
+          test -x "${BUNDLE}/bin/AEON"
+          test -x "${BUNDLE}/bin/aeoncli"
+          test -x "${BUNDLE}/bin/aeon_guardian"
+          test -x "${BUNDLE}/install.AEON.sh"
+          bash -n "${BUNDLE}/install.AEON.sh"
+
+          DRY_RUN_OUTPUT="$("${BUNDLE}/install.AEON.sh" --dry-run)"
+          [[ "${DRY_RUN_OUTPUT}" == *"Using bundled release binaries"* ]]
+          [[ "${DRY_RUN_OUTPUT}" != *"cargo build"* ]]
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

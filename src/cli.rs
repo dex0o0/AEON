@@ -16,7 +16,7 @@ use std::{
 
 //cli conf
 #[derive(Parser)]
-#[command(name = "aeoncli")]
+#[command(name = "aeoncli", version)]
 #[command(version = "0.1.24")]
 struct Cli {
     #[command(subcommand)]
@@ -109,7 +109,16 @@ impl DataConf {
 #[cfg(test)]
 mod config_tests {
     use super::{Cli, DataConf};
-    use clap::Parser;
+    use clap::{CommandFactory, Parser};
+
+    #[test]
+    fn cli_version_matches_package_version() {
+        let version = Cli::command()
+            .get_version()
+            .expect("Clap version metadata should be set");
+
+        assert_eq!(version, env!("CARGO_PKG_VERSION"));
+    }
 
     #[test]
     fn accepts_cpu_threshold_boundaries() {
