@@ -4,7 +4,7 @@ AEON is a Linux-oriented Rust project that currently builds three binaries from 
 
 ## Components
 
-- `src/main.rs` starts the daemon, loads the per-user configuration from `~/.config/AEON/config.json`, initializes monitoring state, and starts the local Unix-socket listener.
+- `src/main.rs` starts the daemon, loads the per-user configuration from `~/.config/AEON/config.json`, initializes monitoring state, and supervises the local Unix-socket listener and monitoring tasks.
 - `src/cli.rs` defines the `aeoncli` commands. It exposes service-control commands through `systemctl`, CPU-threshold configuration, shell completion generation, and file/directory backups.
 - `src/guardian.rs` performs time-bounded health checks against the daemon socket. When the daemon is unresponsive, Guardian requests a restart of the specific `AEON.service` systemd unit; it never sends a broad process-name kill signal. Restart requests are rate-limited by a 30-second cooldown.
 - `src/modules/monitoring.rs` contains resource and process monitoring logic, including the network reachability probe.
@@ -28,6 +28,14 @@ The installer configures the daemon to run as the invoking, non-root user with t
 The network reachability probe validates that its target is an IP address, passes each `ping` option as an individual argument, and enforces a six-second process deadline. The Linux `ping` process is killed if the deadline expires.
 
 Service output is sent to the systemd journal. The installer does not create a per-user logrotate rule because the daemon does not write to the log-file path used by the old installer.
+
+## Daemon lifecycle and task supervision
+
+The daemon listens for `SIGINT` and `SIGTERM`. Either signal triggers a shared shutdown notification consumed by the IPC server and each monitoring task. Monitoring loops stop at their next cancellation point; the network probe is also raced against shutdown so it can be cancelled while awaiting the probe.
+
+The IPC server stops accepting new clients after shutdown begins. Existing client requests receive up to five seconds to complete, and the server gives active client tasks up to two seconds to drain before aborting the remainder. The daemon supervises the IPC server and monitoring tasks with a `JoinSet`; an unexpected task exit, returned error, panic, or cancellation is reported and makes the daemon exit unsuccessfully so systemd can apply its restart policy. During normal shutdown, daemon tasks have an eight-second overall drain deadline.
+
+Network probe failures are logged and retried on the next monitoring interval; a transient network failure does not terminate the monitor task.
 
 ## Development boundaries
 
