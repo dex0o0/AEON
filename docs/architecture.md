@@ -17,7 +17,11 @@ AEON is a Linux-oriented Rust project that currently builds three binaries from 
 
 ## Runtime boundaries
 
-The daemon currently listens on `/tmp/AEON.sock`. The CLI and Guardian communicate with it through this local Unix socket. Guardian bounds socket requests with a three-second timeout, so a stalled socket read cannot freeze its monitoring loop.
+The daemon listens on `/run/aeon/AEON.sock`, not a shared path under `/tmp`. The `AEON.service` unit asks systemd to create the `/run/aeon` runtime directory with mode `0750`, owned by the configured service user and `aeon` group. The socket itself is set to mode `0660`. Guardian receives the same socket path through `AEON_SOCKET_PATH` and runs as root, allowing it to connect without making the socket world-accessible.
+
+The socket path is shared by the daemon and Guardian through the `AEON_SOCKET_PATH` environment variable; the default is `/run/aeon/AEON.sock`. For manual runs, set the variable to a socket path inside a directory owned by the running user and restricted to that user. The socket binder does not remove an existing filesystem entry before binding, and daemon startup fails when the socket cannot be created. This avoids silently replacing an unrelated file or masking an IPC startup failure.
+
+Guardian communicates with the daemon through this local Unix socket. The CLI handles service-control commands through systemd and does not require direct socket access. Guardian bounds socket requests with a three-second timeout, so a stalled socket read cannot freeze its monitoring loop.
 
 The installer configures the daemon to run as the invoking, non-root user with the `aeon` group. Guardian runs as root because it needs permission to ask systemd to restart the system service. Its restart command is fixed to `AEON.service`, uses `systemctl --no-block`, and is limited by a cooldown; no shell is invoked and no process is selected by name. Review the Guardian unit before installation because it is a privileged service.
 

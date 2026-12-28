@@ -14,7 +14,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 
 ## Phase 1 — Daemon and IPC hardening
 
-- [ ] Replace the fixed `/tmp/AEON.sock` location with a controlled runtime directory and explicit ownership/permissions.
+- [x] Replace the fixed `/tmp/AEON.sock` location with a controlled runtime directory and explicit ownership/permissions.
 - [ ] Define and document the socket request/response protocol, including malformed and unknown requests.
 - [ ] Add graceful shutdown and task cancellation to the daemon.
 - [ ] Supervise monitoring tasks and surface task failures instead of silently discarding them.
