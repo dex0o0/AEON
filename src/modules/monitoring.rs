@@ -8,7 +8,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use sysinfo::{Disks, System};
+use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::{process::Command, time::timeout};
 
 static NETWORK_IS_UP: AtomicBool = AtomicBool::new(false);
@@ -462,14 +462,38 @@ impl Default for ProcessWatcher {
     }
 }
 
+fn process_refresh_kind() -> ProcessRefreshKind {
+    ProcessRefreshKind::nothing()
+        .with_cpu()
+        .with_memory()
+        .without_tasks()
+}
+
+#[cfg(test)]
+mod process_refresh_tests {
+    use super::process_refresh_kind;
+
+    #[test]
+    fn process_monitor_refreshes_cpu_and_memory_without_enumerating_tasks() {
+        let refresh = process_refresh_kind();
+
+        assert!(refresh.cpu());
+        assert!(refresh.memory());
+        assert!(!refresh.tasks());
+    }
+}
+
 pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
     let is_first = watcher.is_first_run.swap(false, Ordering::SeqCst);
 
     state.sys.refresh_cpu_usage();
 
+    // Process monitoring only needs each process's CPU and memory usage.
+    // On Linux, the default refresh also enumerates every thread (task), which
+    // can multiply the number of entries retained by sysinfo on thread-heavy hosts.
     state
         .sys
-        .refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        .refresh_processes_specifics(ProcessesToUpdate::All, true, process_refresh_kind());
 
     if is_first {
         return;

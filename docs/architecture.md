@@ -7,7 +7,7 @@ AEON is a Linux-oriented Rust project that currently builds three binaries from 
 - `src/main.rs` starts the daemon, loads the per-user configuration from `~/.config/AEON/config.json`, initializes monitoring state, and supervises the local Unix-socket listener and monitoring tasks.
 - `src/cli.rs` defines the `aeoncli` commands. It exposes service-control commands through `systemctl`, CPU-threshold configuration, shell completion generation, and file/directory backups.
 - `src/guardian.rs` performs time-bounded health checks against the daemon socket. When the daemon is unresponsive, Guardian requests a restart of the specific `AEON.service` systemd unit; it never sends a broad process-name kill signal. Restart requests are rate-limited by a 30-second cooldown.
-- `src/modules/monitoring.rs` contains resource and process monitoring logic, including the network reachability probe.
+- `src/modules/monitoring.rs` contains resource and process monitoring logic, including the network reachability probe. Process monitoring refreshes CPU and memory metrics without enumerating Linux per-thread tasks; task-level data is not used by AEON and can make full process refreshes expensive on thread-heavy systems.
   Disk capacity is refreshed before each check. Each mount point receives its own low-space state; a warning is sent at 90% usage, repeated every 30 minutes while still critical, and reset when the mount recovers or disappears. Sustained critical CPU usage uses a concise notification.
 - `src/modules/scan_sys.rs` gathers static system information.
 - `src/modules/backup.rs` creates TAR archives and wraps them with the selected compression encoder.
