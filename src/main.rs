@@ -5,8 +5,9 @@ use aeon::modules::monitoring::{self, Icpu, Idisks, ProcessWatcher, Systate, sca
 use aeon::modules::scan_sys::Sysinfo;
 use aeon::socket::{
     handler,
-    lib::{create_sock, socket_get, socket_path},
+    lib::{create_sock, socket_get_limited, socket_path},
 };
+use aeon::socket::protocol::MAX_REQUEST_BYTES;
 use cli::DataConf;
 use mimalloc::MiMalloc;
 use parking_lot::RwLock;
@@ -486,7 +487,7 @@ async fn serve_socket_client(
     icpu: Arc<RwLock<Icpu>>,
     static_info: Arc<handler::StaticSystemInfo>,
 ) {
-    let request = timeout(SOCKET_CLIENT_TIMEOUT, socket_get(&mut stream)).await;
+    let request = timeout(SOCKET_CLIENT_TIMEOUT, socket_get_limited(&mut stream, MAX_REQUEST_BYTES)).await;
 
     match request {
         Ok(Ok(message)) => {

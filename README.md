@@ -8,7 +8,7 @@ AEON is an experimental, Linux-oriented system monitoring daemon and command-lin
 
 - Periodic monitoring for CPU, memory, swap, disk usage, and process activity.
 - Network reachability probing with validated IP input, separate `ping` arguments, and a bounded execution time; static CPU/GPU information and live GPU usage where supported.
-- Local daemon communication over a Unix-domain socket.
+- Local daemon communication over a newline-framed Unix-domain socket with bounded frames and strict command validation.
 - Graceful `SIGINT`/`SIGTERM` shutdown, supervised background tasks, and bounded cleanup of active IPC clients.
 - CLI commands for service control, CPU-threshold configuration, shell completion, and backups.
 - TAR backups with Gzip, Bzip2, XZ, or no compression.
@@ -111,6 +111,7 @@ GitHub Actions runs formatting checks, Clippy, tests, and a release build for pu
 ## Documentation
 
 - [Architecture overview](docs/architecture.md)
+- [IPC protocol](docs/ipc-protocol.md)
 - [Backup module](docs/backup.md)
 - [Contributing](CONTRIBUTING.md)
 - [Roadmap](ROADMAP.md)
