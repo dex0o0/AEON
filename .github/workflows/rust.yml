@@ -45,3 +45,6 @@ jobs:
 
       - name: Build release binaries
         run: cargo build --locked --release --bins
+
+      - name: Verify backup formats with system tar
+        run: bash scripts/verify-backup-formats.sh target/release/aeoncli

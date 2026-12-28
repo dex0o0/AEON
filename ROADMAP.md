@@ -9,8 +9,8 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 - [x] Add round-trip tests for each backup format and invalid-level tests.
 - [x] Add pull-request CI for formatting, linting, tests, and release builds.
 - [x] Add tag-based Linux binary releases with SHA-256 checksums.
-- [ ] Confirm the first GitHub Actions run for the new pipeline is green.
-- [ ] Run the backup round-trip tests on a supported Linux host and inspect each generated archive with system tools.
+- [x] Confirm the first GitHub Actions run for the new pipeline is green.
+- [x] Run the backup round-trip tests on a supported Linux host and inspect each generated archive with system tools.
 
 ## Phase 1 — Daemon and IPC hardening
 
