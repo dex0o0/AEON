@@ -18,14 +18,14 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 - [ ] Define and document the socket request/response protocol, including malformed and unknown requests.
 - [ ] Add graceful shutdown and task cancellation to the daemon.
 - [ ] Supervise monitoring tasks and surface task failures instead of silently discarding them.
-- [ ] Replace Guardian's broad `pkill -9` recovery with PID- or service-aware recovery and bounded restart behavior.
+- [x] Replace Guardian's broad process-name kill with a service-scoped systemd restart, bounded socket requests, and a restart cooldown.
 
 ## Phase 2 — Installer and service reliability
 
-- [ ] Make installation paths independent of the caller's current working directory.
-- [ ] Add preflight checks, clear privilege boundaries, and safer quoting for paths and usernames.
+- [x] Make installation paths independent of the caller's current working directory.
+- [x] Add preflight checks, clear privilege boundaries, and safely quoted paths and service-user handling.
 - [ ] Add an uninstall path and a dry-run mode.
-- [ ] Make systemd and logrotate updates idempotent without deleting unrelated user changes.
+- [x] Make systemd unit installation repeatable and use journald instead of creating an unmatched per-user logrotate rule.
 - [ ] Add a documented least-privilege service account and systemd sandboxing where compatible.
 
 ## Phase 3 — Configuration and CLI
@@ -39,7 +39,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 ## Phase 4 — Monitoring and observability
 
 - [ ] Add tests around CPU, memory, disk, network, process, and GPU data conversion.
-- [ ] Fix and test the network reachability probe argument handling.
+- [x] Fix and test network probe argument handling, IP validation, and process timeout behavior.
 - [ ] Define metric units, sampling intervals, and unavailable-device behavior.
 - [ ] Add structured logs and consistent error reporting across daemon modules.
 - [ ] Document supported Linux distributions, kernel expectations, and optional GPU requirements.
