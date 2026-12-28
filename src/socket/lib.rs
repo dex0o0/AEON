@@ -17,6 +17,41 @@ pub fn socket_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET_PATH))
 }
 
+// Bind without deleting an existing filesystem entry. The parent directory
+// must be created and permissioned by the service manager or the caller.
+pub fn create_sock(path: impl AsRef<Path>) -> io::Result<UnixListener> {
+    let path = path.as_ref();
+    let listener = UnixListener::bind(path)?;
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_socket() => metadata,
+        Ok(_) => {
+            drop(listener);
+            return Err(io::Error::other(
+                "bound IPC path is no longer a Unix socket",
+            ));
+        }
+        Err(error) => {
+            drop(listener);
+            return Err(error);
+        }
+    };
+
+    if let Err(error) = fs::set_permissions(path, fs::Permissions::from_mode(0o660)) {
+        drop(listener);
+        if let Ok(current) = fs::symlink_metadata(path) {
+            if current.file_type().is_socket()
+                && current.dev() == metadata.dev()
+                && current.ino() == metadata.ino()
+            {
+                let _ = fs::remove_file(path);
+            }
+        }
+        return Err(error);
+    }
+
+    Ok(listener)
+}
+
 pub const MAX_FRAME_BYTES: usize = 64 * 1024;
 
 pub async fn socket_send(stream: &mut UnixStream, msg: &str) -> io::Result<()> {
