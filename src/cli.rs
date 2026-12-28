@@ -114,22 +114,26 @@ mod config_tests {
     #[test]
     fn accepts_cpu_threshold_boundaries() {
         for threshold in [1.0, 80.0, 100.0] {
-            assert!(DataConf {
-                cputsh: Some(threshold)
-            }
-            .validate()
-            .is_ok());
+            assert!(
+                DataConf {
+                    cputsh: Some(threshold)
+                }
+                .validate()
+                .is_ok()
+            );
         }
     }
 
     #[test]
     fn rejects_cpu_thresholds_outside_percentage_range() {
         for threshold in [0.0, -1.0, 100.1, f32::NAN, f32::INFINITY] {
-            assert!(DataConf {
-                cputsh: Some(threshold)
-            }
-            .validate()
-            .is_err());
+            assert!(
+                DataConf {
+                    cputsh: Some(threshold)
+                }
+                .validate()
+                .is_err()
+            );
         }
     }
 
