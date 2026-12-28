@@ -35,7 +35,7 @@ while (($# > 0)); do
   shift
 done
 
-if [[ \${EUID} -eq 0 ]]; then
+if [[ ${EUID} -eq 0 ]]; then
   fail "Run this script as a regular user without sudo. It invokes sudo only for system changes."
 fi
 
@@ -89,7 +89,7 @@ fi
 command -v cargo >/dev/null 2>&1 || fail "Cargo is required. Install Rust and Cargo, then retry."
 command -v getent >/dev/null 2>&1 || fail "getent is required to resolve the service user."
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd -P)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 RELEASE_DIR="$SCRIPT_DIR/target/release"
 INSTALL_USER="$(id -un)"
 PASSWD_ENTRY="$(getent passwd "$INSTALL_USER")" || fail "Could not resolve user: $INSTALL_USER"
