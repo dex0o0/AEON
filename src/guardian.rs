@@ -1,16 +1,15 @@
-use aeon::socket::lib::{socket_get, socket_send};
+use aeon::socket::lib::{socket_get, socket_path, socket_send};
 use std::time::{Duration, Instant};
 use tokio::net::UnixStream;
 use tokio::process::Command;
 use tokio::time::{self, timeout};
 
-const SOCK_PATH: &str = "/tmp/AEON.sock";
 const SOCKET_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 const RESTART_COOLDOWN: Duration = Duration::from_secs(30);
 
 async fn request_daemon(command: &str) -> Option<String> {
     timeout(SOCKET_REQUEST_TIMEOUT, async {
-        let mut stream = UnixStream::connect(SOCK_PATH).await.ok()?;
+        let mut stream = UnixStream::connect(socket_path()).await.ok()?;
         socket_send(&mut stream, command).await.ok()?;
         socket_get(&mut stream).await.ok()
     })

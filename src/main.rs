@@ -7,11 +7,11 @@ mod cli;
 use aeon::modules::scan_sys::Sysinfo;
 use aeon::socket::{
     handler,
-    lib::{create_sock, socket_get},
+    lib::{create_sock, socket_get, socket_path},
 };
 use cli::DataConf;
 use parking_lot::RwLock;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use std::{env, io};
@@ -21,7 +21,12 @@ static GLOBAL: MiMalloc = MiMalloc;
 
 // const FILE_CONF:&str="/tmp/data.json";
 const FILE_DATA_PATH: &str = ".config/AEON/config.json";
-const SOCK_PATH: &str = "/tmp/AEON.sock";
+
+//MAIN function
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> io::Result<()> {
+    run().await
+}
 
 async fn read_data(path: &PathBuf) -> io::Result<DataConf> {
     if !path.exists() {
@@ -33,12 +38,6 @@ async fn read_data(path: &PathBuf) -> io::Result<DataConf> {
     let data = tokio::fs::read_to_string(path).await?;
     let json: DataConf = serde_json::from_str(&data).unwrap_or(DataConf { cputsh: Some(80.0) });
     Ok(json)
-}
-
-//MAIN function
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> io::Result<()> {
-    run().await
 }
 
 async fn run() -> io::Result<()> {
@@ -70,7 +69,18 @@ async fn run() -> io::Result<()> {
         })
     };
 
-    let _ = start_sock_serv(SOCK_PATH, idisk.clone(), icpu.clone(), static_info.clone()).await;
+    let sock_path = socket_path();
+    start_sock_serv(&sock_path, idisk.clone(), icpu.clone(), static_info.clone())
+        .await
+        .map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!(
+                    "failed to start IPC socket at '{}': {error}",
+                    sock_path.display()
+                ),
+            )
+        })?;
 
     let cputsh = conf
         .cputsh
@@ -141,13 +151,13 @@ async fn run() -> io::Result<()> {
 }
 
 async fn start_sock_serv(
-    sock_path: &str,
+    sock_path: &Path,
     idisk: Arc<RwLock<Idisks>>,
     icpu: Arc<RwLock<Icpu>>,
     static_info: Arc<aeon::socket::handler::StaticSystemInfo>,
 ) -> io::Result<()> {
     let listener = create_sock(sock_path)?;
-    println!("socket run on path: '{}'", sock_path);
+    println!("socket run on path: '{}'", sock_path.display());
 
     tokio::spawn(async move {
         loop {

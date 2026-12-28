@@ -68,6 +68,9 @@ RestartSec=3
 User=$INSTALL_USER
 Group=$SERVICE_GROUP
 UMask=0007
+RuntimeDirectory=aeon
+RuntimeDirectoryMode=0750
+Environment=AEON_SOCKET_PATH=/run/aeon/AEON.sock
 NoNewPrivileges=true
 ProtectSystem=full
 
@@ -89,6 +92,7 @@ Type=simple
 ExecStart=/usr/bin/aeon_guardian
 Restart=on-failure
 RestartSec=5
+Environment=AEON_SOCKET_PATH=/run/aeon/AEON.sock
 NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=true
@@ -112,5 +116,6 @@ sudo systemctl restart aeon_guardian.service
 
 info "Installation completed."
 info "AEON runs as $INSTALL_USER (group: $SERVICE_GROUP)."
+info "The daemon socket is managed under /run/aeon with restricted permissions."
 info "Guardian runs as root so it can ask systemd to restart only AEON.service."
 info "Service output is handled by journald; no per-user logrotate rule is installed."
