@@ -106,7 +106,7 @@ The installer enables and restarts both services. It does not provide an uninsta
 
 ## CI and releases
 
-GitHub Actions runs formatting checks, Clippy, tests, and a release build for pull requests targeting `master`, pushes to `master`, and version tags. Pushing a tag matching `v*` starts the release workflow, which publishes a Linux `x86_64-unknown-linux-gnu` archive containing the three binaries, README, and license, together with a SHA-256 checksum.
+GitHub Actions runs formatting checks, Clippy, tests, and a release build for pull requests targeting `master`, pushes to `master`, and version tags. On Ubuntu, CI also creates each backup format with `aeoncli`, lists and extracts it with the system `tar` utility, and compares the restored file with its source. Pushing a tag matching `v*` starts the release workflow, which publishes a Linux `x86_64-unknown-linux-gnu` archive containing the three binaries, README, and license, together with a SHA-256 checksum.
 
 ## Documentation
 

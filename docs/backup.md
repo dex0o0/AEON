@@ -57,8 +57,14 @@ Review the archive contents before extracting an archive you did not create your
 
 The backup module has round-trip tests for all four output modes. They decompress the generated stream, read the TAR entry, verify its relative path and content, and check the output suffix. Tests also cover invalid compression levels and reject an output directory nested inside the source.
 
-Run the tests with:
+The Linux CI pipeline adds an end-to-end check using the built `aeoncli` binary. It generates Gzip, Bzip2, XZ, and uncompressed TAR archives, lists and extracts each archive with the system `tar` utility, then compares the restored file byte-for-byte with the source. This checks interoperability with standard Linux archive tools in addition to the Rust decoder tests.
+
+Run both levels of validation locally after building the release binaries:
 
 ```bash
 cargo test --locked --all-targets
+cargo build --locked --release --bins
+bash scripts/verify-backup-formats.sh target/release/aeoncli
 ```
+
+The integration script requires `tar`, `gzip`, `bzip2`, `xz`, and `cmp`.
