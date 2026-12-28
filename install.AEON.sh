@@ -86,26 +86,42 @@ if [[ "$ACTION" == "uninstall" ]]; then
   exit 0
 fi
 
-command -v cargo >/dev/null 2>&1 || fail "Cargo is required. Install Rust and Cargo, then retry."
 command -v getent >/dev/null 2>&1 || fail "getent is required to resolve the service user."
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+PREBUILT_DIR="$SCRIPT_DIR/bin"
 RELEASE_DIR="$SCRIPT_DIR/target/release"
 INSTALL_USER="$(id -un)"
 PASSWD_ENTRY="$(getent passwd "$INSTALL_USER")" || fail "Could not resolve user: $INSTALL_USER"
 IFS=: read -r _ _ _ _ _ INSTALL_HOME _ <<< "$PASSWD_ENTRY"
 [[ -n "$INSTALL_HOME" && -d "$INSTALL_HOME" ]] || fail "Invalid home directory for $INSTALL_USER."
 
-DAEMON_SOURCE="$RELEASE_DIR/AEON"
-CLI_SOURCE="$RELEASE_DIR/aeoncli"
-GUARDIAN_SOURCE="$RELEASE_DIR/aeon_guardian"
+USE_PREBUILT=false
+if [[ -x "$PREBUILT_DIR/AEON" && -x "$PREBUILT_DIR/aeoncli" && -x "$PREBUILT_DIR/aeon_guardian" ]]; then
+  USE_PREBUILT=true
+  BINARY_DIR="$PREBUILT_DIR"
+  info "Using bundled release binaries from $PREBUILT_DIR"
+else
+  command -v cargo >/dev/null 2>&1 || fail "Cargo is required when installing from source. Use a prebuilt GitHub release bundle to install without Rust."
+  BINARY_DIR="$RELEASE_DIR"
+fi
+
+DAEMON_SOURCE="$BINARY_DIR/AEON"
+CLI_SOURCE="$BINARY_DIR/aeoncli"
+GUARDIAN_SOURCE="$BINARY_DIR/aeon_guardian"
 
 if [[ "$DRY_RUN" == true ]]; then
-  info "Dry-run: compilation and all system changes are skipped."
-  run_cmd cargo build --manifest-path "$SCRIPT_DIR/Cargo.toml" --target-dir "$SCRIPT_DIR/target" --locked --release --bins
+  if [[ "$USE_PREBUILT" == true ]]; then
+    info "Dry-run: bundled binaries will be installed; compilation is skipped."
+  else
+    info "Dry-run: compilation and all system changes are skipped."
+    run_cmd cargo build --manifest-path "$SCRIPT_DIR/Cargo.toml" --target-dir "$SCRIPT_DIR/target" --locked --release --bins
+  fi
 else
-  info "Building AEON from $SCRIPT_DIR"
-  cargo build --manifest-path "$SCRIPT_DIR/Cargo.toml" --target-dir "$SCRIPT_DIR/target" --locked --release --bins
+  if [[ "$USE_PREBUILT" == false ]]; then
+    info "Building AEON from $SCRIPT_DIR"
+    cargo build --manifest-path "$SCRIPT_DIR/Cargo.toml" --target-dir "$SCRIPT_DIR/target" --locked --release --bins
+  fi
   for binary in "$DAEMON_SOURCE" "$CLI_SOURCE" "$GUARDIAN_SOURCE"; do
     [[ -x "$binary" ]] || fail "Expected release binary not found or not executable: $binary"
   done

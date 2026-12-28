@@ -82,3 +82,30 @@ if "$INSTALLER" --invalid-option >/dev/null 2>&1; then
   exit 1
 fi
 printf '[PASS] Unknown installer options are rejected.\n'
+
+# A release bundle supplies executable binaries under bin/ and must not require Cargo.
+BUNDLE_DIR="$TEMP_DIR/release-bundle"
+mkdir -p "$BUNDLE_DIR/bin"
+cp "$INSTALLER" "$BUNDLE_DIR/install.AEON.sh"
+chmod 0755 "$BUNDLE_DIR/install.AEON.sh"
+for binary in AEON aeoncli aeon_guardian; do
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$BUNDLE_DIR/bin/$binary"
+  chmod 0755 "$BUNDLE_DIR/bin/$binary"
+done
+
+: > "$COMMAND_LOG"
+BUNDLE_OUTPUT="$("$BUNDLE_DIR/install.AEON.sh" --dry-run)"
+[[ "$BUNDLE_OUTPUT" == *"Using bundled release binaries"* ]] || {
+  printf '[FAIL] Release-bundle installer did not detect bundled binaries.\n' >&2
+  exit 1
+}
+[[ "$BUNDLE_OUTPUT" != *"cargo build"* ]] || {
+  printf '[FAIL] Release-bundle installer must not invoke Cargo.\n' >&2
+  exit 1
+}
+[[ ! -s "$COMMAND_LOG" ]] || {
+  printf '[FAIL] Release-bundle dry-run executed a mocked command:\n' >&2
+  cat "$COMMAND_LOG" >&2
+  exit 1
+}
+printf '[PASS] Release-bundle dry-run uses prebuilt binaries without Cargo.\n'

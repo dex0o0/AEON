@@ -31,7 +31,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 ## Phase 3 — Configuration and CLI
 
 - [x] Validate CPU threshold configuration and report malformed or out-of-range values with actionable errors.
-- [ ] Keep the CLI version synchronized with the Cargo package version.
+- [x] Derive the CLI version from Cargo package metadata and test that they stay synchronized.
 - [ ] Add stable machine-readable output for service and monitoring status.
 - [ ] Improve backup exclusions with explicit relative-path or glob semantics, while preserving a clear compatibility story.
 - [ ] Add tests for CLI argument parsing and configuration handling.
@@ -49,7 +49,11 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 
 ## Phase 5 — Packaging and distribution
 
+- [x] Build one release bundle containing prebuilt binaries, the installer, documentation, build metadata, and a SHA-256 checksum.
+- [x] Smoke-test the extracted release bundle installer without requiring a Rust toolchain.
+
 - [ ] Validate release artifacts on a clean Linux VM.
 - [ ] Add reproducible build metadata and release provenance.
 - [ ] Evaluate additional Linux architectures after dependency and runtime validation.
-- [ ] Publish installation, upgrade, rollback, and troubleshooting guides.
+- [x] Publish installation, upgrade, and rollback instructions for release bundles.
+- [ ] Add a troubleshooting guide.

@@ -34,8 +34,13 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Check installer syntax
-        run: bash -n install.AEON.sh
+      - name: Check shell script syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for script in install.AEON.sh scripts/*.sh; do
+            bash -n "$script"
+          done
 
       - name: Test installer dry-run behavior
         run: bash scripts/test-installer.sh
@@ -51,3 +56,8 @@ jobs:
 
       - name: Verify backup formats with system tar
         run: bash scripts/verify-backup-formats.sh target/release/aeoncli
+
+      - name: Package and verify release bundle
+        run: |
+          bash scripts/package-release.sh "v0.0.0-ci" "$GITHUB_SHA" "$RUNNER_TEMP/aeon-dist"
+          bash scripts/verify-release-bundle.sh "$RUNNER_TEMP/aeon-dist/aeon-v0.0.0-ci-x86_64-unknown-linux-gnu.tar.gz"

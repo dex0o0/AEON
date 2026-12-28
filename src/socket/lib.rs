@@ -65,13 +65,12 @@ pub fn create_sock(path: impl AsRef<Path>) -> io::Result<UnixListener> {
 
     if let Err(error) = fs::set_permissions(path, fs::Permissions::from_mode(0o660)) {
         drop(listener);
-        if let Ok(current) = fs::symlink_metadata(path) {
-            if current.file_type().is_socket()
-                && current.dev() == metadata.dev()
-                && current.ino() == metadata.ino()
-            {
-                let _ = fs::remove_file(path);
-            }
+        if let Ok(current) = fs::symlink_metadata(path)
+            && current.file_type().is_socket()
+            && current.dev() == metadata.dev()
+            && current.ino() == metadata.ino()
+        {
+            let _ = fs::remove_file(path);
         }
         return Err(error);
     }
