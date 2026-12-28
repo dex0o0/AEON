@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     io,
-    process::Command,
+    net::IpAddr,
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 use sysinfo::{Disks, System};
+use tokio::{process::Command, time::timeout};
 
 static NETWORK_IS_UP: AtomicBool = AtomicBool::new(false);
 static MEM_WARNING_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -259,44 +260,109 @@ pub fn check_mem(state: &mut Systate) {
 /// ```
 // check_net("8.8.8.8").await;
 /// ```
+const PING_COMMAND_TIMEOUT: Duration = Duration::from_secs(6);
+
+#[cfg(unix)]
+fn build_ping_command(address: IpAddr) -> Command {
+    let mut command = Command::new("ping");
+    command
+        .args(["-n", "-W", "5", "-c", "1"])
+        .arg(address.to_string())
+        .kill_on_drop(true);
+    command
+}
+
+#[cfg(unix)]
+async fn command_output_with_timeout(
+    command: &mut Command,
+    deadline: Duration,
+) -> io::Result<std::process::Output> {
+    command.kill_on_drop(true);
+    match timeout(deadline, command.output()).await {
+        Ok(result) => result,
+        Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "command timed out")),
+    }
+}
+
 #[cfg(unix)]
 pub async fn check_net(ip: &str) -> io::Result<()> {
-    let ping = Command::new("ping").args(["-W 5", "-c 1", ip]).output();
-    match ping {
+    let address = ip
+        .parse::<IpAddr>()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+
+    let mut command = build_ping_command(address);
+    let ping_result = command_output_with_timeout(&mut command, PING_COMMAND_TIMEOUT).await;
+
+    match ping_result {
         Ok(output) => {
             let was_net_up = NETWORK_IS_UP.load(Ordering::SeqCst);
 
             if output.status.success() {
-                //net up
-                //check status
                 if !was_net_up {
                     notif_send!("network is up");
                     log_error!("network is up");
                     NETWORK_IS_UP.store(true, Ordering::SeqCst);
                 }
-            } else {
-                //net down
-                //check status
-                if was_net_up {
-                    notif_send!("network is down");
-                    log_error!("network is down");
-                    NETWORK_IS_UP.store(false, Ordering::SeqCst);
-                }
+            } else if was_net_up {
+                notif_send!("network is down");
+                log_error!("network is down");
+                NETWORK_IS_UP.store(false, Ordering::SeqCst);
             }
         }
-        Err(e) => {
-            eprintln!("Failed to execute ping command:{}", e);
+        Err(error) => {
+            eprintln!("Failed to execute ping command:{}", error);
             let was_net_up = NETWORK_IS_UP.load(Ordering::SeqCst);
             if was_net_up {
-                let massage = format!("network connection lost:{}", e);
-                notif_send!("{}", massage);
+                let message = format!("network connection lost:{}", error);
+                notif_send!("{}", message);
                 log_error!("network connection lost");
                 NETWORK_IS_UP.store(false, Ordering::SeqCst);
             }
-            return Err(e);
+            return Err(error);
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod network_probe_tests {
+    use super::build_ping_command;
+    use std::net::IpAddr;
+
+    #[test]
+    fn ping_flags_are_passed_as_separate_arguments() {
+        let address = "192.0.2.1".parse::<IpAddr>().unwrap();
+        let command = build_ping_command(address);
+        let args = command
+            .as_std()
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            args.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["-n", "-W", "5", "-c", "1", "192.0.2.1"]
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_non_ip_probe_targets() {
+        let error = super::check_net("--help").await.unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
+    #[tokio::test]
+    async fn enforces_command_deadline() {
+        let mut command = tokio::process::Command::new("sleep");
+        command.arg("5");
+
+        let error =
+            super::command_output_with_timeout(&mut command, std::time::Duration::from_millis(25))
+                .await
+                .unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    }
 }
 
 #[derive(Debug, Clone)]

@@ -2,12 +2,12 @@
 
 AEON is an experimental, Linux-oriented system monitoring daemon and command-line toolkit written in Rust. The repository currently builds a daemon, a CLI client, and a Guardian process from one Cargo package.
 
-> **Status:** Experimental. The monitoring and backup code is under active development. The installer and Guardian still need additional safety and lifecycle hardening; review `install.AEON.sh` before running it on a real machine.
+> **Status:** Experimental. The monitoring and backup code is under active development. The installer uses `sudo` for system changes and installs Guardian as a privileged systemd service; review `install.AEON.sh` and [the architecture notes](docs/architecture.md) before installing.
 
 ## Features
 
 - Periodic monitoring for CPU, memory, swap, disk usage, and process activity.
-- Experimental network connectivity probing, plus static CPU/GPU information and live GPU usage where supported.
+- Network reachability probing with validated IP input, separate `ping` arguments, and a bounded execution time; static CPU/GPU information and live GPU usage where supported.
 - Local daemon communication over a Unix-domain socket.
 - CLI commands for service control, CPU-threshold configuration, shell completion, and backups.
 - TAR backups with Gzip, Bzip2, XZ, or no compression.
@@ -90,14 +90,14 @@ Supported formats are `gzip`, `bzip2`, `xz`, and `none`. See [Backup documentati
 
 ## Installation
 
-`install.AEON.sh` is intended for Linux systems using systemd. It performs privileged system changes: it uses `sudo`, installs binaries under `/usr/bin`, creates or updates systemd units, configures a system group, and writes logrotate configuration. Inspect the script and understand its effects before running it.
+`install.AEON.sh` targets Linux systems using systemd. Run it as the regular account that should own the daemon; **do not run it with `sudo`**. It builds from the script's own directory, then uses `sudo` to install binaries, create the `aeon` group, and write and enable the systemd units. AEON runs as that regular user, while Guardian runs as root so it can restart only `AEON.service` through systemd. Logs are collected by journald.
 
 ```bash
 chmod +x ./install.AEON.sh
 ./install.AEON.sh
 ```
 
-For development or testing, prefer building and running binaries manually instead of installing system services. The installer is not currently documented as a reversible or non-destructive operation.
+The installer enables and restarts both services. It does not provide an uninstall or rollback mode yet. For development or testing, prefer building and running binaries manually instead of installing system services.
 
 ## CI and releases
 
