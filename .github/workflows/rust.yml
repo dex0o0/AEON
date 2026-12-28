@@ -38,12 +38,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for script in install.AEON.sh scripts/*.sh; do
+          for script in install.AEON.sh scripts/*.sh tests/*.sh; do
             bash -n "$script"
           done
 
       - name: Test installer dry-run behavior
-        run: bash scripts/test-installer.sh
+        run: bash tests/test-installer.sh
 
       - name: Run Clippy
         run: cargo clippy --locked --all-targets --all-features
@@ -55,7 +55,7 @@ jobs:
         run: cargo build --locked --release --bins
 
       - name: Verify backup formats with system tar
-        run: bash scripts/verify-backup-formats.sh target/release/aeoncli
+        run: bash tests/verify-backup-formats.sh target/release/aeoncli
 
       - name: Package and verify release bundle
         run: |
