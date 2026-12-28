@@ -1,6 +1,7 @@
 use std::{
+    ffi::OsString,
     fs, io,
-    os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use tokio::{
@@ -12,15 +13,41 @@ pub const SOCKET_PATH_ENV: &str = "AEON_SOCKET_PATH";
 pub const DEFAULT_SOCKET_PATH: &str = "/run/aeon/AEON.sock";
 
 pub fn socket_path() -> PathBuf {
-    std::env::var_os(SOCKET_PATH_ENV)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET_PATH))
+    resolve_socket_path(
+        std::env::var_os(SOCKET_PATH_ENV),
+        std::env::var_os("XDG_RUNTIME_DIR"),
+    )
 }
 
-// Bind without deleting an existing filesystem entry. The parent directory
-// must be created and permissioned by the service manager or the caller.
+fn resolve_socket_path(
+    socket_override: Option<OsString>,
+    runtime_dir: Option<OsString>,
+) -> PathBuf {
+    if let Some(path) = socket_override {
+        return PathBuf::from(path);
+    }
+
+    if let Some(runtime_dir) = runtime_dir {
+        return PathBuf::from(runtime_dir).join("aeon/AEON.sock");
+    }
+
+    PathBuf::from(DEFAULT_SOCKET_PATH)
+}
+
+// Bind without deleting an existing filesystem entry. Missing parent directories
+// are created with private permissions; existing directory permissions are preserved.
 pub fn create_sock(path: impl AsRef<Path>) -> io::Result<UnixListener> {
     let path = path.as_ref();
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)?;
+    }
+
     let listener = UnixListener::bind(path)?;
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_socket() => metadata,
@@ -125,6 +152,35 @@ pub async fn respond(stream: &mut UnixStream, msg: &str, cmd_name: &str) {
 }
 
 #[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_socket_path_takes_precedence_over_runtime_directory() {
+        let path = resolve_socket_path(
+            Some(OsString::from("/custom/AEON.sock")),
+            Some(OsString::from("/run/user/1000")),
+        );
+
+        assert_eq!(path, PathBuf::from("/custom/AEON.sock"));
+    }
+
+    #[test]
+    fn uses_xdg_runtime_directory_for_manual_runs() {
+        let path = resolve_socket_path(None, Some(OsString::from("/run/user/1000")));
+
+        assert_eq!(path, PathBuf::from("/run/user/1000/aeon/AEON.sock"));
+    }
+
+    #[test]
+    fn falls_back_to_system_runtime_path_without_environment_overrides() {
+        let path = resolve_socket_path(None, None);
+
+        assert_eq!(path, PathBuf::from(DEFAULT_SOCKET_PATH));
+    }
+}
+
+#[cfg(test)]
 mod framing_tests {
     use super::*;
     use tokio::io::AsyncWriteExt;
@@ -204,6 +260,39 @@ mod tests {
             std::env::temp_dir().join(format!("aeon-socket-test-{}-{nonce}", std::process::id()));
         fs::create_dir(&path).expect("test directory should be created");
         path
+    }
+
+    #[tokio::test]
+    async fn creates_missing_parent_directories_with_private_permissions() {
+        let dir = temp_test_dir();
+        let parent = dir.join("runtime").join("aeon");
+        let path = parent.join("AEON.sock");
+
+        let listener = create_sock(&path).expect("socket parent should be created");
+        let metadata = fs::metadata(&parent).expect("socket parent should exist");
+
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+
+        drop(listener);
+        fs::remove_dir_all(&dir).expect("temporary directory should be removed");
+    }
+
+    #[tokio::test]
+    async fn preserves_permissions_of_an_existing_parent_directory() {
+        let dir = temp_test_dir();
+        let parent = dir.join("aeon");
+        fs::create_dir(&parent).expect("parent directory should be created");
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o750))
+            .expect("parent permissions should be set");
+        let path = parent.join("AEON.sock");
+
+        let listener = create_sock(&path).expect("socket should be created");
+        let metadata = fs::metadata(&parent).expect("parent metadata should exist");
+
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o750);
+
+        drop(listener);
+        fs::remove_dir_all(&dir).expect("temporary directory should be removed");
     }
 
     #[tokio::test]

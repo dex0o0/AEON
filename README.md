@@ -93,7 +93,7 @@ Supported formats are `gzip`, `bzip2`, `xz`, and `none`. See [Backup documentati
 
 `install.AEON.sh` targets Linux systems using systemd. Run it as the regular account that should own the daemon; **do not run it with `sudo`**. It builds from the script's own directory, then uses `sudo` to install binaries, create the `aeon` group, and write and enable the systemd units. AEON runs as that regular user, while Guardian runs as root so it can restart only `AEON.service` through systemd. Logs are collected by journald.
 
-The installer also configures a systemd-managed runtime directory at `/run/aeon`. The daemon socket is `/run/aeon/AEON.sock`, restricted to the service user and `aeon` group; it is no longer created in the shared `/tmp` directory. The daemon and Guardian use the same path through `AEON_SOCKET_PATH`. For manual runs, this environment variable can point both processes to a socket path in a private directory owned by the running user.
+The installer configures a systemd-managed runtime directory at `/run/aeon`; the daemon socket is `/run/aeon/AEON.sock`, restricted to the service user and `aeon` group. The daemon and Guardian share the configured path through `AEON_SOCKET_PATH`. For manual runs, AEON uses `$XDG_RUNTIME_DIR/aeon/AEON.sock` when available, creating the missing parent directory with mode `0700`. An explicit `AEON_SOCKET_PATH` always takes precedence.
 
 The daemon handles `SIGINT` and `SIGTERM` by stopping its monitoring loops, ceasing to accept new IPC connections, and allowing active IPC clients and background tasks a bounded period to finish. An unexpected exit or panic in a supervised daemon task is reported and causes a non-zero daemon exit, allowing systemd's restart policy to take effect.
 
