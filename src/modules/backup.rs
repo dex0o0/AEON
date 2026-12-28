@@ -309,7 +309,7 @@ mod tests {
 
         let config = BackupConfig {
             source_path: source,
-            output_dir: output,
+            output_dir: output.clone(),
             compression: CompressionType::Gzip,
             compression_level: 6,
             exclude_patterns: Vec::new(),
