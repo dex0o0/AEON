@@ -55,4 +55,5 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 - [ ] Validate release artifacts on a clean Linux VM.
 - [ ] Add reproducible build metadata and release provenance.
 - [ ] Evaluate additional Linux architectures after dependency and runtime validation.
-- [ ] Publish installation, upgrade, rollback, and troubleshooting guides.
+- [x] Publish installation, upgrade, and rollback instructions for release bundles.
+- [ ] Add a troubleshooting guide.

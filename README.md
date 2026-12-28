@@ -119,7 +119,7 @@ Use `--uninstall --dry-run` to preview removal first. Uninstall stops and disabl
 
 ## CI and releases
 
-GitHub Actions runs formatting checks, Clippy, tests, installer checks, and a release build for pull requests targeting `master`, pushes to `master`, and version tags. On Ubuntu, CI also creates each backup format with `aeoncli`, lists and extracts it with the system `tar` utility, and compares the restored file with its source. Pushing a tag matching `v*` starts the release workflow, which publishes one Linux `x86_64-unknown-linux-gnu` archive containing the three binaries, installer, README, license, and documentation, together with a SHA-256 checksum. The release workflow validates the extracted bundle by running the installer's dry-run mode before publishing it. See [Release and installation guide](docs/releasing.md).
+GitHub Actions runs formatting checks, Clippy, tests, installer checks, and a release build for pull requests targeting `master`, pushes to `master`, and version tags. On Ubuntu, CI also creates each backup format with `aeoncli`, lists and extracts it with the system `tar` utility, and compares the restored file with its source. Pushing a tag matching `v*` starts the release workflow, which publishes one Linux `x86_64-unknown-linux-gnu` archive containing the three binaries, installer, README, license, and documentation, together with a SHA-256 checksum. The normal CI pipeline and release workflow both build and validate the extracted bundle by checking its checksum, contents, executable permissions, and installer's dry-run mode before publishing it. See [Release and installation guide](docs/releasing.md).
 
 ## Documentation
 

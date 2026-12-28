@@ -67,4 +67,4 @@ Uninstallation stops and disables Guardian before AEON, removes the three instal
 4. Confirm the Release workflow succeeds and publishes one archive plus its SHA-256 checksum.
 5. Download the published assets, verify the checksum, extract the archive, and install it on a clean supported Linux environment before describing the release as production-ready.
 
-The CLI version is derived from Cargo package metadata and has a unit test to prevent it from drifting from the package version.
+The CLI version is derived from Cargo package metadata and has a unit test to prevent it from drifting from the package version. The tag-based release workflow also rejects a tag that does not exactly match the version in `Cargo.toml`.

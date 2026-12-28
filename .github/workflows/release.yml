@@ -21,11 +21,27 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
+      - name: Verify tag matches Cargo package version
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_version="$(awk -F '"' '/^\[package\]$/ { in_package=1; next } /^\[/ { in_package=0 } in_package && /^version[[:space:]]*=/ { print $2; exit }' Cargo.toml)"
+          expected_tag="v${package_version}"
+          if [[ "${GITHUB_REF_NAME}" != "${expected_tag}" ]]; then
+            printf 'Tag %s does not match Cargo package version %s. Expected %s.\n' "${GITHUB_REF_NAME}" "${package_version}" "${expected_tag}" >&2
+            exit 1
+          fi
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Check installer syntax
-        run: bash -n install.AEON.sh
+      - name: Check shell script syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for script in install.AEON.sh scripts/*.sh; do
+            bash -n "$script"
+          done
 
       - name: Test installer behavior
         run: bash scripts/test-installer.sh
@@ -42,56 +58,11 @@ jobs:
       - name: Verify backup formats with system tar
         run: bash scripts/verify-backup-formats.sh target/release/aeoncli
 
-      - name: Package binaries, installer, and documentation
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          PACKAGE_NAME="aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
-          PACKAGE_DIR="dist/${PACKAGE_NAME}"
-
-          mkdir -p "${PACKAGE_DIR}/bin"
-          install -m 0755 target/release/AEON "${PACKAGE_DIR}/bin/AEON"
-          install -m 0755 target/release/aeoncli "${PACKAGE_DIR}/bin/aeoncli"
-          install -m 0755 target/release/aeon_guardian "${PACKAGE_DIR}/bin/aeon_guardian"
-          install -m 0755 install.AEON.sh "${PACKAGE_DIR}/install.AEON.sh"
-          install -m 0644 README.md LICENSE "${PACKAGE_DIR}/"
-          cp -R docs "${PACKAGE_DIR}/docs"
-
-          {
-            printf 'version=%s\n' "${GITHUB_REF_NAME}"
-            printf 'commit=%s\n' "${GITHUB_SHA}"
-            printf 'target=%s\n' "x86_64-unknown-linux-gnu"
-          } > "${PACKAGE_DIR}/BUILD-INFO.txt"
-
-          archive="dist/${PACKAGE_NAME}.tar.gz"
-          tar -czf "${archive}" -C dist "${PACKAGE_NAME}"
-          (
-            cd dist
-            sha256sum "${PACKAGE_NAME}.tar.gz" > "${PACKAGE_NAME}.tar.gz.sha256"
-          )
+      - name: Package release bundle
+        run: bash scripts/package-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
 
       - name: Verify extracted release bundle
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          PACKAGE_NAME="aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
-          VERIFY_DIR="$(mktemp -d)"
-          trap 'rm -rf "${VERIFY_DIR}"' EXIT
-
-          tar -xzf "dist/${PACKAGE_NAME}.tar.gz" -C "${VERIFY_DIR}"
-          BUNDLE="${VERIFY_DIR}/${PACKAGE_NAME}"
-
-          test -x "${BUNDLE}/bin/AEON"
-          test -x "${BUNDLE}/bin/aeoncli"
-          test -x "${BUNDLE}/bin/aeon_guardian"
-          test -x "${BUNDLE}/install.AEON.sh"
-          bash -n "${BUNDLE}/install.AEON.sh"
-
-          DRY_RUN_OUTPUT="$("${BUNDLE}/install.AEON.sh" --dry-run)"
-          [[ "${DRY_RUN_OUTPUT}" == *"Using bundled release binaries"* ]]
-          [[ "${DRY_RUN_OUTPUT}" != *"cargo build"* ]]
+        run: bash scripts/verify-release-bundle.sh "dist/aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

@@ -87,6 +87,7 @@ printf '[PASS] Unknown installer options are rejected.\n'
 BUNDLE_DIR="$TEMP_DIR/release-bundle"
 mkdir -p "$BUNDLE_DIR/bin"
 cp "$INSTALLER" "$BUNDLE_DIR/install.AEON.sh"
+chmod 0755 "$BUNDLE_DIR/install.AEON.sh"
 for binary in AEON aeoncli aeon_guardian; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$BUNDLE_DIR/bin/$binary"
   chmod 0755 "$BUNDLE_DIR/bin/$binary"

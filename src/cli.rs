@@ -112,7 +112,8 @@ mod config_tests {
 
     #[test]
     fn cli_version_matches_package_version() {
-        let version = Cli::command()
+        let command = Cli::command();
+        let version = command
             .get_version()
             .expect("Clap version metadata should be set");
 
