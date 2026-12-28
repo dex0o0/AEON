@@ -38,7 +38,10 @@ fn resolve_socket_path(
 // are created with private permissions; existing directory permissions are preserved.
 pub fn create_sock(path: impl AsRef<Path>) -> io::Result<UnixListener> {
     let path = path.as_ref();
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -166,10 +169,7 @@ mod path_tests {
     fn uses_xdg_runtime_directory_for_manual_runs() {
         let path = resolve_socket_path(None, Some(OsString::from("/run/user/1000")));
 
-        assert_eq!(
-            path,
-            PathBuf::from("/run/user/1000/aeon/AEON.sock")
-        );
+        assert_eq!(path, PathBuf::from("/run/user/1000/aeon/AEON.sock"));
     }
 
     #[test]
