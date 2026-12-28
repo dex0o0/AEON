@@ -21,10 +21,16 @@ pub const MAX_FRAME_BYTES: usize = 64 * 1024;
 
 pub async fn socket_send(stream: &mut UnixStream, msg: &str) -> io::Result<()> {
     if msg.len() > MAX_FRAME_BYTES {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "IPC frame exceeds the maximum allowed size"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "IPC frame exceeds the maximum allowed size",
+        ));
     }
     if msg.bytes().any(|byte| matches!(byte, b'\n' | b'\r')) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "IPC frame must not contain newline characters"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "IPC frame must not contain newline characters",
+        ));
     }
     stream.write_all(msg.as_bytes()).await?;
     stream.write_all(b"\n").await?;
@@ -38,7 +44,10 @@ pub async fn socket_get_limited(stream: &mut UnixStream, max_bytes: usize) -> io
         match stream.read_exact(&mut byte).await {
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "IPC peer closed before sending a complete frame"));
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "IPC peer closed before sending a complete frame",
+                ));
             }
             Err(error) => return Err(error),
         }
@@ -46,7 +55,10 @@ pub async fn socket_get_limited(stream: &mut UnixStream, max_bytes: usize) -> io
             break;
         }
         if frame.len() == max_bytes {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "IPC frame exceeds the maximum allowed size"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "IPC frame exceeds the maximum allowed size",
+            ));
         }
         frame.push(byte[0]);
     }
@@ -54,10 +66,16 @@ pub async fn socket_get_limited(stream: &mut UnixStream, max_bytes: usize) -> io
         frame.pop();
     }
     if frame.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "IPC frame must not be empty"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "IPC frame must not be empty",
+        ));
     }
     String::from_utf8(frame).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidData, "IPC frame must contain valid UTF-8")
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "IPC frame must contain valid UTF-8",
+        )
     })
 }
 
@@ -70,7 +88,6 @@ pub async fn respond(stream: &mut UnixStream, msg: &str, cmd_name: &str) {
         log_error!("{}:{}:{}", msg, cmd_name, e);
     }
 }
-
 
 #[cfg(test)]
 mod framing_tests {
@@ -89,14 +106,23 @@ mod framing_tests {
     async fn rejects_empty_frames() {
         let (mut client, mut server) = UnixStream::pair().unwrap();
         client.write_all(b"\n").await.unwrap();
-        assert_eq!(socket_get_limited(&mut server, 64).await.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            socket_get_limited(&mut server, 64)
+                .await
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[tokio::test]
     async fn rejects_oversized_frames() {
         let (mut client, mut server) = UnixStream::pair().unwrap();
         client.write_all(b"12345").await.unwrap();
-        assert_eq!(socket_get_limited(&mut server, 4).await.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            socket_get_limited(&mut server, 4).await.unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[tokio::test]
@@ -104,13 +130,25 @@ mod framing_tests {
         let (mut client, mut server) = UnixStream::pair().unwrap();
         client.write_all(b"PING").await.unwrap();
         drop(client);
-        assert_eq!(socket_get_limited(&mut server, 64).await.unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+        assert_eq!(
+            socket_get_limited(&mut server, 64)
+                .await
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::UnexpectedEof
+        );
     }
 
     #[tokio::test]
     async fn rejects_newline_injection_on_send() {
         let (mut client, _server) = UnixStream::pair().unwrap();
-        assert_eq!(socket_send(&mut client, "PING\nSTATUS").await.unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(
+            socket_send(&mut client, "PING\nSTATUS")
+                .await
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
     }
 }
 

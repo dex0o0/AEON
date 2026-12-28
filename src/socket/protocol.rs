@@ -3,15 +3,28 @@ use std::io;
 pub const MAX_REQUEST_BYTES: usize = 64;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Request { Ping, Status, CpuInfo, GpuInfo, DiskInfo, Unknown }
+pub enum Request {
+    Ping,
+    Status,
+    CpuInfo,
+    GpuInfo,
+    DiskInfo,
+    Unknown,
+}
 
 impl Request {
     pub fn parse(input: &str) -> io::Result<Self> {
         let bytes = input.as_bytes();
-        if bytes.is_empty() || bytes.len() > MAX_REQUEST_BYTES
-            || !bytes.iter().all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || matches!(*byte, b'_' | b'-'))
+        if bytes.is_empty()
+            || bytes.len() > MAX_REQUEST_BYTES
+            || !bytes.iter().all(|byte| {
+                byte.is_ascii_uppercase() || byte.is_ascii_digit() || matches!(*byte, b'_' | b'-')
+            })
         {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "IPC request must be a non-empty uppercase command token"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "IPC request must be a non-empty uppercase command token",
+            ));
         }
         Ok(match input {
             "PING" => Self::Ping,
@@ -45,13 +58,19 @@ mod tests {
     #[test]
     fn rejects_empty_lowercase_and_argument_bearing_requests() {
         for request in ["", "ping", "PING extra", "STATUS\nPING", "PING\r"] {
-            assert_eq!(Request::parse(request).unwrap_err().kind(), io::ErrorKind::InvalidData);
+            assert_eq!(
+                Request::parse(request).unwrap_err().kind(),
+                io::ErrorKind::InvalidData
+            );
         }
     }
 
     #[test]
     fn rejects_oversized_requests() {
         let request = "A".repeat(MAX_REQUEST_BYTES + 1);
-        assert_eq!(Request::parse(&request).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            Request::parse(&request).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 }
