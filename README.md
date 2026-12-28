@@ -104,17 +104,17 @@ chmod +x ./install.AEON.sh
 
 The installer enables and restarts both services. Preview the planned installation without compiling or changing system state:
 
-\`\`\`bash
+```bash
 ./install.AEON.sh --dry-run
-\`\`\`
+```
 
 Remove the installed binaries and systemd units with:
 
-\`\`\`bash
+```bash
 ./install.AEON.sh --uninstall
-\`\`\`
+```
 
-Use \`--uninstall --dry-run\` to preview removal first. Uninstall stops and disables Guardian before AEON, removes the three installed binaries and the two systemd unit files, then reloads systemd. It deliberately preserves \`~/.config/AEON\` and the \`aeon\` group; review those separately before removing them manually.
+Use `--uninstall --dry-run` to preview removal first. Uninstall stops and disables Guardian before AEON, removes the three installed binaries and the two systemd unit files, then reloads systemd. It deliberately preserves `~/.config/AEON` and the `aeon` group; review those separately before removing them manually.
 
 ## CI and releases
 
