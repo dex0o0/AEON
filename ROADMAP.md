@@ -24,7 +24,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 
 - [x] Make installation paths independent of the caller's current working directory.
 - [x] Add preflight checks, clear privilege boundaries, and safely quoted paths and service-user handling.
-- [ ] Add an uninstall path and a dry-run mode.
+- [x] Add an uninstall path and a dry-run mode.
 - [x] Make systemd unit installation repeatable and use journald instead of creating an unmatched per-user logrotate rule.
 - [ ] Add a documented least-privilege service account and systemd sandboxing where compatible.
 
