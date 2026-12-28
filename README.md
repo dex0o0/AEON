@@ -32,15 +32,9 @@ See [the architecture overview](docs/architecture.md) for component boundaries a
 
 ## Requirements
 
-- Linux
-For prebuilt GitHub release bundles:
-- Linux x86_64 with systemd
+- Linux with systemd (the prebuilt release targets `x86_64-unknown-linux-gnu`)
 - sudo access for system installation
-
-For source builds:
-- A stable Rust toolchain with Rust 2024 edition support
-- Cargo
-- A working native build toolchain for dependencies that require native compilation
+- For source builds: a stable Rust toolchain with Rust 2024 edition support, Cargo, and a working native build toolchain for dependencies that require native compilation
 
 ## Build
 

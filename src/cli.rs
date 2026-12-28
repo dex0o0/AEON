@@ -17,7 +17,6 @@ use std::{
 //cli conf
 #[derive(Parser)]
 #[command(name = "aeoncli", version)]
-#[command(version = "0.1.24")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
