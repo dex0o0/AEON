@@ -1,9 +1,9 @@
-use bzip2::write::BzEncoder;
 use bzip2::Compression as Bzip2Compression;
+use bzip2::write::BzEncoder;
 use chrono::Local;
-use flate2::write::GzEncoder;
 use flate2::Compression as GzipCompression;
-use std::fs::{create_dir_all, File, OpenOptions};
+use flate2::write::GzEncoder;
+use std::fs::{File, OpenOptions, create_dir_all};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tar::Builder;
@@ -55,8 +55,7 @@ pub fn create_backup(config: BackupConfig) -> Result<(), String> {
     if output_root.starts_with(&source_root) {
         return Err("Output directory must be outside the source path".to_string());
     }
-    create_dir_all(&config.output_dir)
-        .map_err(|e| format!("Failed to create output dir: {e}"))?;
+    create_dir_all(&config.output_dir).map_err(|e| format!("Failed to create output dir: {e}"))?;
 
     // Include sub-second precision so two quick backups do not share a name.
     let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S-%f");
@@ -207,7 +206,7 @@ fn should_exclude(path: &Path, patterns: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{create_backup, BackupConfig, CompressionType};
+    use super::{BackupConfig, CompressionType, create_backup};
     use bzip2::read::BzDecoder;
     use flate2::read::GzDecoder;
     use std::fs;
@@ -318,7 +317,10 @@ mod tests {
 
         let error = create_backup(config).expect_err("nested output must be rejected");
         assert!(error.contains("outside the source path"));
-        assert!(!output.exists(), "rejected output directory must not be created");
+        assert!(
+            !output.exists(),
+            "rejected output directory must not be created"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -347,7 +349,10 @@ mod tests {
 
             let error = create_backup(config).expect_err("invalid level must be rejected");
             assert!(error.contains(expected_message));
-            assert!(!output.exists(), "invalid input must not create output files");
+            assert!(
+                !output.exists(),
+                "invalid input must not create output files"
+            );
         }
 
         fs::remove_dir_all(root).unwrap();
