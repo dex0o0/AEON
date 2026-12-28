@@ -62,7 +62,7 @@ jobs:
         run: bash scripts/package-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
 
       - name: Verify extracted release bundle
-        run: bash scripts/verify-release-bundle.sh "dist/aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
+        run: bash tests/verify-release-bundle.sh "dist/aeon-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

@@ -60,4 +60,4 @@ jobs:
       - name: Package and verify release bundle
         run: |
           bash scripts/package-release.sh "v0.0.0-ci" "$GITHUB_SHA" "$RUNNER_TEMP/aeon-dist"
-          bash scripts/verify-release-bundle.sh "$RUNNER_TEMP/aeon-dist/aeon-v0.0.0-ci-x86_64-unknown-linux-gnu.tar.gz"
+          bash tests/verify-release-bundle.sh "$RUNNER_TEMP/aeon-dist/aeon-v0.0.0-ci-x86_64-unknown-linux-gnu.tar.gz"
