@@ -69,11 +69,13 @@ aeoncli srv restart
 aeoncli srv stop
 ```
 
-Set the CPU notification threshold:
+Set the CPU notification threshold (valid range: 1-100 percent):
 
 ```bash
 aeoncli srv cputsh 80
 ```
+
+The daemon validates `~/.config/AEON/config.json` at startup. A malformed JSON file or a `cputsh` value outside the 1-100 range produces an actionable error instead of silently reverting to the default. If `cputsh` is omitted or set to `null`, AEON uses 80 percent.
 
 ### Create a backup
 
