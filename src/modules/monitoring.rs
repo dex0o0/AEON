@@ -15,7 +15,7 @@ static NETWORK_IS_UP: AtomicBool = AtomicBool::new(false);
 static MEM_WARNING_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 const DISK_WARNING_THRESHOLD: f64 = 0.90;
-const DISK_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
+const DISK_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const SWAP_WARNING_THRESHOLD: f64 = 0.80;
 const SWAP_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
 

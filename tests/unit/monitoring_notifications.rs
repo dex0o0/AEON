@@ -29,7 +29,7 @@ fn sends_a_disk_warning_the_first_time_it_becomes_critical() {
 }
 
 #[test]
-fn repeats_disk_warning_after_the_reminder_interval() {
+fn repeats_disk_warning_after_twenty_four_hours_if_still_critical() {
     let mut tracker = DiskWarningTracker::default();
     let now = Instant::now();
     let active = [warning("/home", 97)];
@@ -49,7 +49,7 @@ fn repeats_disk_warning_after_the_reminder_interval() {
 }
 
 #[test]
-fn resolved_disk_warning_is_reset_and_notifies_again_if_it_reappears() {
+fn resolved_disk_warning_notifies_again_immediately_within_the_same_day() {
     let mut tracker = DiskWarningTracker::default();
     let now = Instant::now();
     let active = [warning("/", 92)];
