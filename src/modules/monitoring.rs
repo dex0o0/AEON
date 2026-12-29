@@ -341,6 +341,12 @@ pub fn check_mem(state: &mut Systate) {
     }
 }
 
+fn parse_probe_target(target: &str) -> io::Result<IpAddr> {
+    target
+        .parse::<IpAddr>()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+}
+
 /// <center><h1>Ping function</h1></center>
 /// <hr/>
 /// <br/>
@@ -383,9 +389,7 @@ async fn command_output_with_timeout(
 
 #[cfg(unix)]
 pub async fn check_net(ip: &str) -> io::Result<()> {
-    let address = ip
-        .parse::<IpAddr>()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+    let address = parse_probe_target(ip)?;
 
     let mut command = build_ping_command(address);
     let ping_result = command_output_with_timeout(&mut command, PING_COMMAND_TIMEOUT).await;
@@ -422,45 +426,8 @@ pub async fn check_net(ip: &str) -> io::Result<()> {
 }
 
 #[cfg(all(test, unix))]
-mod network_probe_tests {
-    use super::build_ping_command;
-    use std::net::IpAddr;
-
-    #[test]
-    fn ping_flags_are_passed_as_separate_arguments() {
-        let address = "192.0.2.1".parse::<IpAddr>().unwrap();
-        let command = build_ping_command(address);
-        let args = command
-            .as_std()
-            .get_args()
-            .map(|arg| arg.to_string_lossy().into_owned())
-            .collect::<Vec<_>>();
-
-        assert_eq!(
-            args.iter().map(String::as_str).collect::<Vec<_>>(),
-            ["-n", "-W", "5", "-c", "1", "192.0.2.1"]
-        );
-    }
-
-    #[tokio::test]
-    async fn rejects_non_ip_probe_targets() {
-        let error = super::check_net("--help").await.unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
-    }
-
-    #[tokio::test]
-    async fn enforces_command_deadline() {
-        let mut command = tokio::process::Command::new("sleep");
-        command.arg("5");
-
-        let error =
-            super::command_output_with_timeout(&mut command, std::time::Duration::from_millis(25))
-                .await
-                .unwrap_err();
-
-        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
-    }
-}
+#[path = "../../tests/unit/monitoring_network.rs"]
+mod network_probe_tests;
 
 #[derive(Debug, Clone)]
 pub struct Process {
@@ -493,6 +460,10 @@ impl Default for ProcessWatcher {
             is_first_run: AtomicBool::new(true),
         }
     }
+}
+
+fn process_memory_kib(memory_bytes: u64) -> f64 {
+    memory_bytes as f64 / 1024.0
 }
 
 fn process_refresh_kind() -> ProcessRefreshKind {
@@ -533,7 +504,7 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
     processes.iter().for_each(|(pid, process)| {
         let raw_cpu = process.cpu_usage();
         let cpu = is_overhead_cpu(raw_cpu, num_cores);
-        let mem = process.memory() as f64 / 1024.0;
+        let mem = process_memory_kib(process.memory());
 
         // dbg!(mem, watcher.mem_threshold);
         // dbg!(raw_cpu, num_cores, cpu);
@@ -599,24 +570,16 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
 }
 
 fn is_overhead_cpu(raw_core: f32, num_core: f32) -> IsOverheadCpu {
-    if raw_core == 0.0 {
-        return IsOverheadCpu {
-            value: raw_core,
-            status: false,
+    let total_cpu_usage =
+        if raw_core.is_finite() && raw_core > 0.0 && num_core.is_finite() && num_core > 0.0 {
+            (raw_core / num_core).clamp(0.0, 100.0)
+        } else {
+            0.0
         };
-    }
 
-    let total_cpu_usage = raw_core / num_core;
-    if total_cpu_usage > 80.0 {
-        IsOverheadCpu {
-            value: total_cpu_usage,
-            status: true,
-        }
-    } else {
-        IsOverheadCpu {
-            value: total_cpu_usage,
-            status: false,
-        }
+    IsOverheadCpu {
+        value: total_cpu_usage,
+        status: total_cpu_usage > 80.0,
     }
 }
 
