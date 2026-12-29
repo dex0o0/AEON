@@ -19,6 +19,45 @@ pub fn socket_path() -> PathBuf {
     )
 }
 
+pub fn client_socket_path() -> PathBuf {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
+    let runtime_socket_exists = runtime_dir
+        .as_ref()
+        .is_some_and(|dir| Path::new(dir).join("aeon/AEON.sock").exists());
+
+    resolve_client_socket_path(
+        std::env::var_os(SOCKET_PATH_ENV),
+        runtime_dir,
+        runtime_socket_exists,
+        Path::new(DEFAULT_SOCKET_PATH).exists(),
+    )
+}
+
+fn resolve_client_socket_path(
+    socket_override: Option<OsString>,
+    runtime_dir: Option<OsString>,
+    runtime_socket_exists: bool,
+    system_socket_exists: bool,
+) -> PathBuf {
+    if let Some(path) = socket_override {
+        return PathBuf::from(path);
+    }
+
+    let runtime_socket = runtime_dir.map(|dir| PathBuf::from(dir).join("aeon/AEON.sock"));
+    if runtime_socket_exists {
+        if let Some(path) = runtime_socket.as_ref() {
+            return path.clone();
+        }
+    }
+
+    if system_socket_exists {
+        return PathBuf::from(DEFAULT_SOCKET_PATH);
+    }
+
+    runtime_socket.unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET_PATH))
+}
+
+
 fn resolve_socket_path(
     socket_override: Option<OsString>,
     runtime_dir: Option<OsString>,

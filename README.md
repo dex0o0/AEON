@@ -10,7 +10,7 @@ AEON is an experimental, Linux-oriented system monitoring daemon and command-lin
 - Network reachability probing with validated IP input, separate `ping` arguments, and a bounded execution time; static CPU/GPU information and live GPU usage where supported.
 - Local daemon communication over a newline-framed Unix-domain socket with bounded frames and strict command validation.
 - Graceful `SIGINT`/`SIGTERM` shutdown, supervised background tasks, and bounded cleanup of active IPC clients.
-- CLI commands for service control, CPU-threshold configuration, shell completion, and backups.
+- CLI commands for service control, live monitoring snapshots, CPU-threshold configuration, shell completion, and backups.
 - TAR backups with Gzip, Bzip2, XZ, or no compression.
 
 ## Project layout
@@ -69,6 +69,17 @@ aeoncli srv restart
 aeoncli srv stop
 ```
 
+Read live monitoring data as JSON:
+
+```bash
+aeoncli monitor status
+aeoncli monitor cpu
+aeoncli monitor gpu
+aeoncli monitor disk
+```
+
+The complete status snapshot includes CPU, GPU, disk, RAM, and swap metrics. RAM and swap values include total and used bytes plus a usage percentage.
+
 Set the CPU notification threshold (valid range: 1-100 percent):
 
 ```bash
@@ -126,6 +137,7 @@ GitHub Actions runs formatting checks, Clippy, tests, installer checks, and a re
 
 - [Architecture overview](docs/architecture.md)
 - [IPC protocol](docs/ipc-protocol.md)
+- [Metrics reference](docs/metrics.md)
 - [Backup module](docs/backup.md)
 - [Contributing](CONTRIBUTING.md)
 - [Roadmap](ROADMAP.md)

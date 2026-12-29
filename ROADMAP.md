@@ -32,7 +32,8 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 
 - [x] Validate CPU threshold configuration and report malformed or out-of-range values with actionable errors.
 - [x] Derive the CLI version from Cargo package metadata and test that they stay synchronized.
-- [ ] Add stable machine-readable output for service and monitoring status.
+- [ ] Add stable machine-readable output for systemd service status.
+- [x] Add machine-readable monitoring snapshots through `aeoncli monitor` (CPU, GPU, disk, RAM, and swap).
 - [ ] Improve backup exclusions with explicit relative-path or glob semantics, while preserving a clear compatibility story.
 - [ ] Add tests for CLI argument parsing and configuration handling.
 
@@ -43,7 +44,9 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 - [x] Refresh disk capacity data and send independent 30-minute reminders while a mount remains at least 90% full; reset its warning state after recovery.
 - [x] Shorten the sustained 100% CPU notification to a single-line critical-usage message.
 - [x] Fix and test network probe argument handling, IP validation, and process timeout behavior.
-- [ ] Define metric units, sampling intervals, and unavailable-device behavior.
+- [x] Document metric units, sampling intervals, and current unavailable-device behavior.
+- [ ] Represent unavailable sensor/device readings explicitly instead of using numeric zero sentinels.
+- [x] Rate-limit repeated swap warnings to one notification per 30 minutes while usage remains above 80%; reset after recovery.
 - [ ] Add structured logs and consistent error reporting across daemon modules.
 - [ ] Document supported Linux distributions, kernel expectations, and optional GPU requirements.
 

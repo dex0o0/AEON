@@ -1,5 +1,6 @@
 use aeon::daemon::log::Log;
 use aeon::modules;
+use aeon::socket::lib::{client_socket_path, socket_get, socket_send};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::{Shell, generate};
 use serde::{Deserialize, Serialize};
@@ -8,7 +9,11 @@ use std::{
     io::{self, Write},
     path::PathBuf,
     process::Command as bash,
+    time::Duration,
 };
+use tokio::{net::UnixStream, time::timeout};
+
+const MONITOR_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 
 //consts values
 // const CONF_DIR:&str="/tmp/AEON/system";
@@ -28,6 +33,11 @@ enum Command {
     Srv {
         #[command(subcommand)]
         action: Config,
+    },
+    #[command(about = "Read a live monitoring snapshot from the AEON daemon")]
+    Monitor {
+        #[command(subcommand)]
+        action: MonitorAction,
     },
     #[command(short_flag = 'b', about = "Backup files and directories")]
     Backup {
@@ -52,6 +62,29 @@ enum Command {
 
     #[command(about = "config auto sugestiones")]
     Complation { shell: Shell },
+}
+
+#[derive(Subcommand, Clone, Copy, Debug, PartialEq, Eq)]
+enum MonitorAction {
+    #[command(about = "Show the complete monitoring snapshot as JSON")]
+    Status,
+    #[command(about = "Show CPU metrics as JSON")]
+    Cpu,
+    #[command(about = "Show GPU metrics as JSON")]
+    Gpu,
+    #[command(about = "Show disk metrics as JSON")]
+    Disk,
+}
+
+impl MonitorAction {
+    fn request(self) -> &'static str {
+        match self {
+            Self::Status => "STATUS",
+            Self::Cpu => "CPUINFO",
+            Self::Gpu => "GPUINFO",
+            Self::Disk => "DISKINFO",
+        }
+    }
 }
 
 #[derive(ValueEnum, Clone, Debug)]
@@ -103,6 +136,37 @@ impl DataConf {
     pub fn cpu_threshold(&self) -> f32 {
         self.cputsh.unwrap_or(Self::DEFAULT_CPU_THRESHOLD)
     }
+}
+
+async fn print_monitor_data(request: &str) -> io::Result<()> {
+    let response = timeout(MONITOR_REQUEST_TIMEOUT, async {
+        let mut stream = UnixStream::connect(client_socket_path()).await?;
+        socket_send(&mut stream, request).await?;
+        socket_get(&mut stream).await
+    })
+    .await
+    .map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::TimedOut,
+            "timed out while requesting monitoring data from the AEON daemon",
+        )
+    })??;
+
+    let data: serde_json::Value = serde_json::from_str(&response).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("AEON daemon returned an invalid monitoring response: {error}"),
+        )
+    })?;
+
+    let formatted = serde_json::to_string_pretty(&data).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("failed to format monitoring JSON: {error}"),
+        )
+    })?;
+    println!("{formatted}");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -185,6 +249,9 @@ async fn main() -> io::Result<()> {
                 println!("{}", String::from_utf8_lossy(&out.stdout));
             }
         },
+        Command::Monitor { action } => {
+            print_monitor_data(action.request()).await?;
+        }
         Command::Complation { shell } => {
             let mut cmd = Cli::command();
             let name = cmd.get_name().to_string();

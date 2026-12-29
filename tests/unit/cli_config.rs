@@ -1,4 +1,4 @@
-use super::{Cli, DataConf};
+use super::{Cli, DataConf, MonitorAction};
 use clap::{CommandFactory, Parser};
 
 #[test]
@@ -54,4 +54,28 @@ fn cli_rejects_cpu_thresholds_outside_percentage_range() {
 fn cli_accepts_cpu_threshold_boundaries() {
     assert!(Cli::try_parse_from(["aeoncli", "srv", "cputsh", "1"]).is_ok());
     assert!(Cli::try_parse_from(["aeoncli", "srv", "cputsh", "100"]).is_ok());
+}
+
+
+#[test]
+fn monitor_commands_are_available() {
+    for args in [
+        ["aeoncli", "monitor", "status"],
+        ["aeoncli", "monitor", "cpu"],
+        ["aeoncli", "monitor", "gpu"],
+        ["aeoncli", "monitor", "disk"],
+    ] {
+        assert!(
+            Cli::try_parse_from(args).is_ok(),
+            "failed to parse {args:?}"
+        );
+    }
+}
+
+#[test]
+fn monitor_actions_map_to_supported_ipc_requests() {
+    assert_eq!(MonitorAction::Status.request(), "STATUS");
+    assert_eq!(MonitorAction::Cpu.request(), "CPUINFO");
+    assert_eq!(MonitorAction::Gpu.request(), "GPUINFO");
+    assert_eq!(MonitorAction::Disk.request(), "DISKINFO");
 }
