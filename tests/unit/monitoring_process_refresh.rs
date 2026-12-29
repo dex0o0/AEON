@@ -1,4 +1,7 @@
-use super::{is_overhead_cpu, process_memory_kib, process_refresh_kind};
+use super::{
+    is_cpu_component_label, is_overhead_cpu, process_memory_kib, process_refresh_kind,
+    should_shrink_tracked_processes,
+};
 
 #[test]
 fn process_monitor_refreshes_cpu_and_memory_without_enumerating_tasks() {
@@ -48,4 +51,22 @@ fn converts_process_memory_bytes_to_kibibytes() {
     assert_eq!(process_memory_kib(0), 0.0);
     assert_eq!(process_memory_kib(1024), 1.0);
     assert_eq!(process_memory_kib(1536), 1.5);
+}
+
+#[test]
+fn cpu_component_labels_are_matched_without_allocating_lowercase_copies() {
+    assert!(is_cpu_component_label("CPU Package"));
+    assert!(is_cpu_component_label("coretemp Core 0"));
+    assert!(is_cpu_component_label("x86 CORE 0"));
+    assert!(!is_cpu_component_label("nvme Composite"));
+    assert!(!is_cpu_component_label("GPU temperature"));
+}
+
+#[test]
+fn tracked_process_map_only_shrinks_when_most_capacity_is_unused() {
+    assert!(!should_shrink_tracked_processes(8, 8));
+    assert!(!should_shrink_tracked_processes(12, 32));
+    assert!(should_shrink_tracked_processes(8, 32));
+    assert!(should_shrink_tracked_processes(0, 32));
+    assert!(!should_shrink_tracked_processes(0, 8));
 }

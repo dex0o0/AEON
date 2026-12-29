@@ -7,16 +7,17 @@ use std::{
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::PathBuf,
     sync::{
-        Mutex,
+        Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Components, Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::{process::Command, time::timeout};
 
 static NETWORK_IS_UP: AtomicBool = AtomicBool::new(false);
 static MEM_WARNING_ACTIVE: AtomicBool = AtomicBool::new(false);
+static CPU_COMPONENTS: OnceLock<Mutex<Components>> = OnceLock::new();
 
 const DISK_WARNING_THRESHOLD: f64 = 0.90;
 const DISK_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -305,6 +306,32 @@ pub fn monswap(state: &mut Systate) {
     }
 }
 
+fn contains_ascii_case_insensitive(value: &str, needle: &str) -> bool {
+    value.as_bytes().windows(needle.len()).any(|window| {
+        window
+            .iter()
+            .zip(needle.bytes())
+            .all(|(actual, expected)| actual.eq_ignore_ascii_case(&expected))
+    })
+}
+
+fn is_cpu_component_label(label: &str) -> bool {
+    contains_ascii_case_insensitive(label, "cpu") || contains_ascii_case_insensitive(label, "core")
+}
+
+fn cpu_temperature() -> u32 {
+    let components =
+        CPU_COMPONENTS.get_or_init(|| Mutex::new(Components::new_with_refreshed_list()));
+    let mut components = components.lock().unwrap();
+    components.refresh(false);
+
+    components
+        .iter()
+        .find(|component| is_cpu_component_label(component.label()))
+        .and_then(|component| component.temperature())
+        .unwrap_or(0.0) as u32
+}
+
 //check CPU usage
 pub fn moncpu(state: &mut Systate, icpu: &mut Icpu, value: f32) {
     state.sys.refresh_cpu_usage();
@@ -366,14 +393,7 @@ pub fn moncpu(state: &mut Systate, icpu: &mut Icpu, value: f32) {
         }
     }
 
-    let comp = sysinfo::Components::new_with_refreshed_list();
-    let temp = comp
-        .iter()
-        .find(|c| {
-            c.label().to_lowercase().contains("cpu") || c.label().to_lowercase().contains("core")
-        })
-        .map(|c| c.temperature().unwrap_or(0.0) as u32)
-        .unwrap_or(0);
+    let temp = cpu_temperature();
 
     if let Ok(mut cpu_temp_lock) = icpu.cpu_temp.lock() {
         *cpu_temp_lock = temp;
@@ -587,10 +607,12 @@ fn process_refresh_kind() -> ProcessRefreshKind {
 #[path = "../../tests/unit/monitoring_process_refresh.rs"]
 mod process_refresh_tests;
 
+fn should_shrink_tracked_processes(len: usize, capacity: usize) -> bool {
+    capacity >= 16 && len.saturating_mul(4) <= capacity
+}
+
 pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
     let is_first = watcher.is_first_run.swap(false, Ordering::SeqCst);
-
-    state.sys.refresh_cpu_usage();
 
     // Process monitoring only needs each process's CPU and memory usage.
     // On Linux, the default refresh also enumerates every thread (task), which
@@ -607,8 +629,10 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
     let mut tracked = watcher.tracked_processes.lock().unwrap();
     let now = Instant::now();
 
-    tracked.retain(|pid, _| processes.keys().any(|p| p.as_u32() == *pid));
-    tracked.shrink_to_fit();
+    tracked.retain(|pid, _| processes.contains_key(&Pid::from_u32(*pid)));
+    if should_shrink_tracked_processes(tracked.len(), tracked.capacity()) {
+        tracked.shrink_to_fit();
+    }
     let num_cores = state.sys.cpus().len() as f32;
 
     processes.iter().for_each(|(pid, process)| {
@@ -619,24 +643,14 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
         // dbg!(mem, watcher.mem_threshold);
         // dbg!(raw_cpu, num_cores, cpu);
 
-        let name = process.name().to_string_lossy().to_string();
-
         let is_suspicious = cpu.status || mem > watcher.mem_threshold;
-
-        // dbg!(
-        //     mem,
-        //     watcher.mem_threshold,
-        //     mem,
-        //     watcher.mem_threshold,
-        //     raw_cpu
-        // );
 
         if is_suspicious {
             if let Some(existing) = tracked.get_mut(&pid.as_u32()) {
                 existing.cpu_usage = cpu.value;
                 existing.mem_usage = mem;
-
                 existing.run_time = now.duration_since(existing.first_seen).as_secs();
+
                 if existing.run_time >= watcher.time_threshold {
                     let msg = format!(
                         "Suspicious process detected\n\
@@ -644,12 +658,11 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
                         PID:{}\n\
                         CPU:{:.2}%\n\
                         Memory:{:.2}MB",
-                        name,
+                        existing.name,
                         pid,
                         cpu.value,
                         mem / 1024.0
                     );
-                    // notif_log_sys!(msg);
                     log_sys!("{}", msg);
                 }
             } else {
@@ -657,7 +670,7 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
                     pid.as_u32(),
                     Process {
                         pid: pid.as_u32(),
-                        name: name.clone(),
+                        name: process.name().to_string_lossy().into_owned(),
                         cpu_usage: cpu.value,
                         mem_usage: mem,
                         run_time: 0,
@@ -665,18 +678,11 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
                     },
                 );
             }
-        } else {
-            if tracked.remove(&pid.as_u32()).is_some() {
-                let msg = format!(" {} PID {} is now normal", name, pid);
-                log_sys!("Process:{}", msg);
-                // notif_log_sys!(msg);
-                // dbg!(msg);
-            }
+        } else if let Some(recovered) = tracked.remove(&pid.as_u32()) {
+            let msg = format!(" {} PID {} is now normal", recovered.name, pid);
+            log_sys!("Process:{}", msg);
         }
     });
-    if tracked.is_empty() {
-        tracked.shrink_to_fit();
-    }
 }
 
 fn is_overhead_cpu(raw_core: f32, num_core: f32) -> IsOverheadCpu {

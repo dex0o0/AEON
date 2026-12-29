@@ -67,7 +67,7 @@ async fn get_disk() {
     print_daemon_response("DISKINFO", "DISK").await;
 }
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() {
     let mut interval = time::interval(Duration::from_secs(5));
     let mut last_restart: Option<Instant> = None;
