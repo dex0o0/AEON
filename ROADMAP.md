@@ -41,7 +41,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 
 - [x] Add tests around CPU, memory, disk, network, process, and GPU data conversion.
 - [ ] Validate process-monitor memory usage on a thread-heavy Linux host after disabling unnecessary per-thread task enumeration.
-- [x] Refresh disk capacity data and send independent reminders no more than once every 24 hours while a mount remains at least 90% full; reset its warning state after recovery.
+- [x] Refresh disk capacity data and send independent reminders no more than once every 24 hours while a mount remains at least 90% full; persist reminder and recovery state across restarts.
 - [x] Shorten the sustained 100% CPU notification to a single-line critical-usage message.
 - [x] Fix and test network probe argument handling, IP validation, and process timeout behavior.
 - [x] Document metric units, sampling intervals, and current unavailable-device behavior.

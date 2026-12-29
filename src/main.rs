@@ -27,6 +27,7 @@ mod cli;
 static GLOBAL: MiMalloc = MiMalloc;
 
 const FILE_DATA_PATH: &str = ".config/AEON/config.json";
+const DISK_WARNING_STATE_PATH: &str = ".config/AEON/disk-warning-state.json";
 const DAEMON_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
 const SOCKET_CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
 const SOCKET_CLIENT_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
@@ -163,7 +164,8 @@ async fn run() -> io::Result<()> {
     let cputsh = conf.cpu_threshold();
 
     let state = Arc::new(RwLock::new(Systate::default()));
-    let idisk = Arc::new(RwLock::new(Idisks::default()));
+    let disk_warning_state_path = homedir.join(DISK_WARNING_STATE_PATH);
+    let idisk = Arc::new(RwLock::new(Idisks::with_state_file(disk_warning_state_path)?));
     let icpu = Arc::new(RwLock::new(Icpu::default()));
 
     let static_info = {
