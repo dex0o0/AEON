@@ -1,6 +1,4 @@
-use super::{
-    Cli, DataConf, MonitorAction, ServiceStatus, parse_service_status_properties,
-};
+use super::{Cli, DataConf, MonitorAction, ServiceStatus, parse_service_status_properties};
 use clap::{CommandFactory, Parser};
 
 #[test]
