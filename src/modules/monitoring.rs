@@ -342,7 +342,9 @@ pub fn check_mem(state: &mut Systate) {
 }
 
 fn parse_probe_target(target: &str) -> io::Result<IpAddr> {
-    target.parse::<IpAddr>().map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+    target
+        .parse::<IpAddr>()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
 /// <center><h1>Ping function</h1></center>
@@ -568,15 +570,12 @@ pub fn scan_processes(state: &mut Systate, watcher: &ProcessWatcher) {
 }
 
 fn is_overhead_cpu(raw_core: f32, num_core: f32) -> IsOverheadCpu {
-    let total_cpu_usage = if raw_core.is_finite()
-        && raw_core > 0.0
-        && num_core.is_finite()
-        && num_core > 0.0
-    {
-        (raw_core / num_core).clamp(0.0, 100.0)
-    } else {
-        0.0
-    };
+    let total_cpu_usage =
+        if raw_core.is_finite() && raw_core > 0.0 && num_core.is_finite() && num_core > 0.0 {
+            (raw_core / num_core).clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
 
     IsOverheadCpu {
         value: total_cpu_usage,

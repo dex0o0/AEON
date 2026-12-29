@@ -53,11 +53,15 @@ fn bytes_to_mib(bytes: u64) -> u64 {
 }
 
 fn average_gpu_temperature(temperatures: impl IntoIterator<Item = u32>) -> u32 {
-    let (sum, count) = temperatures
-        .into_iter()
-        .fold((0_u64, 0_u64), |(sum, count), temperature| {
-            (sum.saturating_add(u64::from(temperature)), count.saturating_add(1))
-        });
+    let (sum, count) =
+        temperatures
+            .into_iter()
+            .fold((0_u64, 0_u64), |(sum, count), temperature| {
+                (
+                    sum.saturating_add(u64::from(temperature)),
+                    count.saturating_add(1),
+                )
+            });
 
     if count == 0 {
         0
@@ -201,7 +205,6 @@ pub fn total_mem_stats(phy: f64, vir: f64) -> Option<f64> {
     let total = phy + vir;
     Some(total)
 }
-
 
 #[cfg(test)]
 #[path = "../../tests/unit/system_info_conversions.rs"]

@@ -20,7 +20,6 @@ fn clamps_usage_percentage_to_valid_range() {
     assert_eq!(usage.usage_percent, 100.0);
 }
 
-
 #[test]
 fn memory_usage_handles_fractional_percentages() {
     let usage = memory_usage(10_000, 1_250);

@@ -9,7 +9,6 @@ fn process_monitor_refreshes_cpu_and_memory_without_enumerating_tasks() {
     assert!(!refresh.tasks());
 }
 
-
 #[test]
 fn normalizes_process_cpu_by_logical_core_count() {
     let usage = is_overhead_cpu(160.0, 2.0);
