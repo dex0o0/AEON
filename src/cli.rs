@@ -80,7 +80,6 @@ enum MonitorAction {
     Disk,
 }
 
-
 #[derive(Deserialize, Serialize, Debug, PartialEq, Eq)]
 struct ServiceStatus {
     schema_version: u8,
@@ -143,7 +142,7 @@ fn parse_service_status_properties(output: &str) -> io::Result<ServiceStatus> {
 fn read_service_status() -> io::Result<ServiceStatus> {
     let property_argument = format!("--property={SERVICE_STATUS_PROPERTIES}");
     let output = bash::new("systemctl")
-        .args(["--no-pager", "show"])
+        .args(["show", "--no-pager"])
         .arg(property_argument)
         .arg(SERVICE_UNIT)
         .output()?;
