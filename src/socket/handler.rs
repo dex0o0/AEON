@@ -190,17 +190,25 @@ async fn transe_gpu(static_info: &StaticSystemInfo) -> Gpuinfo {
     }
 }
 
+fn normalize_gpu_usage_percent(usage: f32) -> Option<f32> {
+    (usage.is_finite() && (0.0..=100.0).contains(&usage)).then_some(usage)
+}
+
+fn parse_gpu_busy_percent(value: &str) -> Option<f32> {
+    normalize_gpu_usage_percent(value.trim().parse().ok()?)
+}
+
 fn get_amd_gpu_usage() -> Option<f32> {
     let paths = [
         "/sys/class/drm/card0/device/gpu_busy_percent",
         "/sys/class/drm/card1/device/gpu_busy_percent",
     ];
     for path in paths {
-        if Path::new(&path).exists()
-            && let Ok(val) = fs::read_to_string(path)
-            && let Ok(u) = val.trim().parse::<f32>()
+        if Path::new(path).exists()
+            && let Ok(value) = fs::read_to_string(path)
+            && let Some(usage) = parse_gpu_busy_percent(&value)
         {
-            return Some(u);
+            return Some(usage);
         }
     }
     None
@@ -211,9 +219,9 @@ fn get_nvidia_gpu_usage() -> Option<f32> {
     let nvml_ref = nvml.as_ref()?;
     let device = nvml_ref.device_by_index(0).ok()?;
     let utilization = device.utilization_rates().ok()?;
-    Some(utilization.gpu as f32)
+    normalize_gpu_usage_percent(utilization.gpu as f32)
 }
 
 #[cfg(test)]
 #[path = "../../tests/unit/socket_handler.rs"]
-mod memory_usage_tests;
+mod metric_conversion_tests;

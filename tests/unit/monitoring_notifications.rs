@@ -128,3 +128,23 @@ fn zero_swap_capacity_resets_warning_state() {
     assert!(!tracker.should_notify(0, 0, now + Duration::from_secs(1)));
     assert!(tracker.should_notify(100, 90, now + Duration::from_secs(2)));
 }
+
+
+#[test]
+fn disk_warning_threshold_is_exactly_ninety_percent() {
+    assert!(DiskWarning::from_usage("/".into(), 1_000, 101).is_none());
+    assert_eq!(
+        DiskWarning::from_usage("/".into(), 1_000, 100).unwrap().usage_percent,
+        90
+    );
+}
+
+#[test]
+fn disk_usage_conversion_handles_full_and_overreported_capacity() {
+    assert_eq!(
+        DiskWarning::from_usage("/".into(), 1_000, 0).unwrap().usage_percent,
+        100
+    );
+    assert!(DiskWarning::from_usage("/".into(), 1_000, 1_001).is_none());
+    assert!(DiskWarning::from_usage("/".into(), 0, 0).is_none());
+}

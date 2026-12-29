@@ -74,6 +74,16 @@ The current notification thresholds are separate from the JSON metric units:
 
 ## Process and network data not exposed in the snapshot
 
-The process collector stores per-process CPU as a percentage normalized by the number of logical CPUs and memory as KiB for its internal threshold checks. It is not currently returned by the `monitor` JSON commands. It refreshes process CPU and memory without enumerating each Linux thread/task to avoid multiplying retained process entries on thread-heavy hosts.
+The process collector normalizes each process's CPU percentage by the logical CPU count and clamps the result to 0–100. Invalid CPU samples or a zero logical CPU count produce zero rather than an infinite or NaN value. Process memory is converted from bytes to KiB for internal threshold checks. It is not currently returned by the `monitor` JSON commands. It refreshes process CPU and memory without enumerating each Linux thread/task to avoid multiplying retained process entries on thread-heavy hosts.
 
 Network monitoring is currently a reachability probe, not a latency or throughput metric. It probes `8.8.8.8` once per 60-second interval with a six-second process deadline and emits notifications when the observed state changes. It is not currently part of the JSON snapshot.
+
+
+## Conversion and validation rules
+
+- Disk warning percentages are calculated from total and available bytes. Zero capacity is ignored, over-reported available capacity is treated as zero usage, and a warning starts at exactly 90% used.
+- RAM and swap percentages use a wide floating-point intermediate to avoid integer overflow and are clamped to 0–100. Reported total and used byte counts are preserved as received.
+- GPU utilization accepts only finite percentage values in the inclusive 0–100 range. AMD sysfs text is trimmed before parsing; malformed or out-of-range values are treated as unavailable by the current zero-fallback response.
+- Static RAM/GPU memory sizes are converted from bytes to MiB by integer division. Multiple GPU memory values are accumulated with saturating addition.
+- Static GPU temperature is the integer average of detected GPU temperatures. No detected GPUs produce zero.
+- Network probe targets must parse as IPv4 or IPv6 addresses. Hostnames, ports, whitespace-padded values, and option-like strings are rejected before a ping command is invoked.

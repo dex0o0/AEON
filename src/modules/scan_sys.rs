@@ -46,6 +46,26 @@ pub struct Sysinfo {
 //     }
 // }
 
+const BYTES_PER_MEBIBYTE: u64 = 1024 * 1024;
+
+fn bytes_to_mib(bytes: u64) -> u64 {
+    bytes / BYTES_PER_MEBIBYTE
+}
+
+fn average_gpu_temperature(temperatures: impl IntoIterator<Item = u32>) -> u32 {
+    let (sum, count) = temperatures
+        .into_iter()
+        .fold((0_u64, 0_u64), |(sum, count), temperature| {
+            (sum.saturating_add(u64::from(temperature)), count.saturating_add(1))
+        });
+
+    if count == 0 {
+        0
+    } else {
+        (sum / count).min(u64::from(u32::MAX)) as u32
+    }
+}
+
 impl Sysinfo {
     pub fn auto_fill(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         //auto fill System info
@@ -54,20 +74,15 @@ impl Sysinfo {
         self.cpu_brand = sys_info.processor.brand;
         self.hostname = sys_info.hostname;
         self.kernel = sys_info.kernel_version;
-        self.memory_size_as_mb = sys_info.memory / 1024 / 1024;
+        self.memory_size_as_mb = bytes_to_mib(sys_info.memory);
         self.gpu = sys_info.graphics.iter().map(|m| m.name.clone()).collect();
         self.gpu_memory_as_mb = sys_info
             .graphics
             .iter()
-            .map(|g| g.memory / 1024 / 1024)
-            .sum();
-        let temp_sum: u32 = sys_info.graphics.iter().map(|g| g.temperature).sum();
-        let gpu_count = sys_info.graphics.len() as u32;
-        self.gpu_temperatuer_celsius = if gpu_count > 0 {
-            temp_sum.checked_div(gpu_count).unwrap_or_default()
-        } else {
-            0
-        };
+            .map(|gpu| bytes_to_mib(gpu.memory))
+            .fold(0_u64, u64::saturating_add);
+        self.gpu_temperatuer_celsius =
+            average_gpu_temperature(sys_info.graphics.iter().map(|gpu| gpu.temperature));
         self.gpu_brand = sys_info.graphics.iter().map(|g| g.brand.clone()).collect();
         self.os_vertion = sys_info.os_version;
         self.total_processor = Cpuinfo::get_thread_core();
@@ -186,3 +201,8 @@ pub fn total_mem_stats(phy: f64, vir: f64) -> Option<f64> {
     let total = phy + vir;
     Some(total)
 }
+
+
+#[cfg(test)]
+#[path = "../../tests/unit/system_info_conversions.rs"]
+mod conversion_tests;
