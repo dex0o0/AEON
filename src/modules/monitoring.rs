@@ -16,6 +16,8 @@ static MEM_WARNING_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 const DISK_WARNING_THRESHOLD: f64 = 0.90;
 const DISK_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
+const SWAP_WARNING_THRESHOLD: f64 = 0.80;
+const SWAP_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DiskWarning {
@@ -84,6 +86,30 @@ impl DiskWarningTracker {
     }
 }
 
+#[derive(Debug, Default)]
+struct SwapWarningTracker {
+    last_notified: Option<Instant>,
+}
+
+impl SwapWarningTracker {
+    fn should_notify(&mut self, total: u64, used: u64, now: Instant) -> bool {
+        if total == 0 || (used as f64 / total as f64) < SWAP_WARNING_THRESHOLD {
+            self.last_notified = None;
+            return false;
+        }
+
+        let reminder_due = self.last_notified.is_none_or(|last_notified| {
+            now.saturating_duration_since(last_notified) >= SWAP_WARNING_REPEAT_INTERVAL
+        });
+
+        if reminder_due {
+            self.last_notified = Some(now);
+        }
+
+        reminder_due
+    }
+}
+
 #[derive(Debug)]
 pub struct Idisks {
     pub disk: Mutex<Disks>,
@@ -108,6 +134,7 @@ pub struct Systate {
     pub sys: System,
     pub mem_useag: Mutex<f32>,
     pub swap_usage: Mutex<f32>,
+    swap_warning_tracker: Mutex<SwapWarningTracker>,
 }
 
 #[derive(Debug)]
@@ -135,6 +162,7 @@ impl Default for Systate {
             sys: System::new(),
             mem_useag: Mutex::new(0.0),
             swap_usage: Mutex::new(0.0),
+            swap_warning_tracker: Mutex::new(SwapWarningTracker::default()),
         }
     }
 }
@@ -150,20 +178,28 @@ impl Default for Idisks {
     }
 }
 
-//check SWAP usage
+// Check swap usage and notify at most once per reminder interval while usage is high.
 pub fn monswap(state: &mut Systate) {
     state.sys.refresh_memory();
-    let swap = sysinfo::System::free_swap(&state.sys);
+    let free = sysinfo::System::free_swap(&state.sys);
     let total = sysinfo::System::total_swap(&state.sys);
+    let used = total.saturating_sub(free);
 
-    let mut mem = state.swap_usage.lock().unwrap();
-    *mem = (total - swap) as f32 / 1024.0 / 1024.0;
-    if total == 0 {
-        return;
-    }
-    if (total - swap) as f32 >= total as f32 * 0.8 {
-        let massage = "your use of partition swap is high\nplease check".to_string();
-        notif_log_sys!(massage);
+    let mut swap_usage = state.swap_usage.lock().unwrap();
+    *swap_usage = used as f32 / 1024.0 / 1024.0;
+    drop(swap_usage);
+
+    let should_notify =
+        state
+            .swap_warning_tracker
+            .lock()
+            .unwrap()
+            .should_notify(total, used, Instant::now());
+
+    if should_notify {
+        let usage_percent = used as f64 / total as f64 * 100.0;
+        let message = format!("Swap usage high: {usage_percent:.0}% used.");
+        notif_log_sys!(message);
     }
 }
 

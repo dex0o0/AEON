@@ -1,7 +1,7 @@
 use std::{fs, path::Path, sync::Arc};
 
 use super::{lib::respond, protocol::Request};
-use crate::modules::monitoring::{Icpu, Idisks};
+use crate::modules::monitoring::{Icpu, Idisks, Systate};
 use nvml_wrapper::Nvml;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
@@ -44,6 +44,39 @@ pub struct SystateResponse {
     pub gpu: Gpuinfo,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct MemoryUsage {
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+    pub usage_percent: f32,
+}
+
+fn memory_usage(total_bytes: u64, used_bytes: u64) -> MemoryUsage {
+    let usage_percent = if total_bytes == 0 {
+        0.0
+    } else {
+        (used_bytes as f64 / total_bytes as f64 * 100.0).clamp(0.0, 100.0) as f32
+    };
+
+    MemoryUsage {
+        total_bytes,
+        used_bytes,
+        usage_percent,
+    }
+}
+
+fn transe_memory(state: &Arc<RwLock<Systate>>) -> (MemoryUsage, MemoryUsage) {
+    let state = state.read();
+    let system = &state.sys;
+
+    let memory = memory_usage(system.total_memory(), system.used_memory());
+    let swap_total = system.total_swap();
+    let swap_used = swap_total.saturating_sub(system.free_swap());
+    let swap = memory_usage(swap_total, swap_used);
+
+    (memory, swap)
+}
+
 #[derive(Clone, Debug)]
 pub struct StaticSystemInfo {
     pub cpu_brand: String,
@@ -59,6 +92,7 @@ pub struct StaticSystemInfo {
 pub async fn handler(
     stream: &mut UnixStream,
     msg: &str,
+    state: Arc<RwLock<Systate>>,
     idisk: Arc<RwLock<Idisks>>,
     icpu: Arc<RwLock<Icpu>>,
     static_info: Arc<StaticSystemInfo>,
@@ -69,12 +103,15 @@ pub async fn handler(
             let disklist = transe_disk(idisk).await;
             let cpuinfo = transe_cpu(icpu, &static_info).await;
             let gpuinfo = transe_gpu(&static_info).await;
+            let (memory, swap) = transe_memory(&state);
 
             let response_data = serde_json::json!( {
                 "disk": disklist,
                 "cpu_usage": cpuinfo.usage,
                 "cpu_temp":cpuinfo.temp,
                 "gpu": gpuinfo,
+                "memory": memory,
+                "swap": swap,
             });
 
             if let Ok(json_data) = serde_json::to_string(&response_data) {
@@ -176,3 +213,7 @@ fn get_nvidia_gpu_usage() -> Option<f32> {
     let utilization = device.utilization_rates().ok()?;
     Some(utilization.gpu as f32)
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/socket_handler.rs"]
+mod memory_usage_tests;

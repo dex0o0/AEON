@@ -199,6 +199,7 @@ async fn run() -> io::Result<()> {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let mut tasks: JoinSet<DaemonTask> = JoinSet::new();
 
+    let server_state = Arc::clone(&state);
     let server_idisk = Arc::clone(&idisk);
     let server_icpu = Arc::clone(&icpu);
     let server_static_info = Arc::clone(&static_info);
@@ -208,6 +209,7 @@ async fn run() -> io::Result<()> {
             "ipc-server",
             run_socket_server(
                 listener,
+                server_state,
                 server_idisk,
                 server_icpu,
                 server_static_info,
@@ -441,6 +443,7 @@ async fn monitor_processes(
 
 async fn run_socket_server(
     listener: BoundSocket,
+    state: Arc<RwLock<Systate>>,
     idisk: Arc<RwLock<Idisks>>,
     icpu: Arc<RwLock<Icpu>>,
     static_info: Arc<handler::StaticSystemInfo>,
@@ -453,6 +456,7 @@ async fn run_socket_server(
             _ = wait_for_shutdown(&mut shutdown) => break,
             accepted = listener.listener.accept() => {
                 let (stream, _) = accepted?;
+                let client_state = Arc::clone(&state);
                 let client_idisk = Arc::clone(&idisk);
                 let client_icpu = Arc::clone(&icpu);
                 let client_static_info = Arc::clone(&static_info);
@@ -460,6 +464,7 @@ async fn run_socket_server(
                 clients.spawn(async move {
                     serve_socket_client(
                         stream,
+                        client_state,
                         client_idisk,
                         client_icpu,
                         client_static_info,
@@ -498,6 +503,7 @@ async fn run_socket_server(
 
 async fn serve_socket_client(
     mut stream: UnixStream,
+    state: Arc<RwLock<Systate>>,
     idisk: Arc<RwLock<Idisks>>,
     icpu: Arc<RwLock<Icpu>>,
     static_info: Arc<handler::StaticSystemInfo>,
@@ -510,7 +516,7 @@ async fn serve_socket_client(
 
     match request {
         Ok(Ok(message)) => {
-            handler::handler(&mut stream, &message, idisk, icpu, static_info).await;
+            handler::handler(&mut stream, &message, state, idisk, icpu, static_info).await;
         }
         Ok(Err(error)) => {
             eprintln!("Failed to read IPC request: {error}");

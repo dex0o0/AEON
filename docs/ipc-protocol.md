@@ -30,7 +30,8 @@ A well-formed uppercase token that is not supported receives \`UNKNOWN\`. Tokens
 ## Response shapes
 
 - \`PING\`: the literal text \`PONG\`.
-- \`STATUS\`: JSON object with \`disk\`, \`cpu_usage\`, \`cpu_temp\`, and \`gpu\` fields.
+- \`STATUS\`: JSON object with \`disk\`, \`cpu_usage\`, \`cpu_temp\`, \`gpu\`, \`memory\`, and \`swap\` fields.
+- \`memory\` and \`swap\`: objects containing \`total_bytes\`, \`used_bytes\`, and \`usage_percent\`. If swap is unavailable, its values are zero.
 - \`CPUINFO\`: JSON object with CPU identity, topology, temperature, and usage fields.
 - \`GPUINFO\`: JSON object with GPU identity, memory, temperature, and usage fields.
 - \`DISKINFO\`: JSON array; each element contains \`name\`, \`mount_point\`, \`total_space\`, and \`available_space\`.

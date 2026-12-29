@@ -5,11 +5,12 @@ AEON is a Linux-oriented Rust project that currently builds three binaries from 
 ## Components
 
 - `src/main.rs` starts the daemon, loads the per-user configuration from `~/.config/AEON/config.json`, initializes monitoring state, and supervises the local Unix-socket listener and monitoring tasks.
-- `src/cli.rs` defines the `aeoncli` commands. It exposes service-control commands through `systemctl`, CPU-threshold configuration, shell completion generation, and file/directory backups.
+- `src/cli.rs` defines the `aeoncli` commands. It exposes service-control commands through `systemctl`, CPU-threshold configuration, machine-readable monitoring snapshots through the local IPC socket, shell completion generation, and file/directory backups.
 - `src/guardian.rs` performs time-bounded health checks against the daemon socket. When the daemon is unresponsive, Guardian requests a restart of the specific `AEON.service` systemd unit; it never sends a broad process-name kill signal. Restart requests are rate-limited by a 30-second cooldown.
 - `src/modules/monitoring.rs` contains resource and process monitoring logic, including the network reachability probe. Process monitoring refreshes CPU and memory metrics without enumerating Linux per-thread tasks; task-level data is not used by AEON and can make full process refreshes expensive on thread-heavy systems.
   Disk capacity is refreshed before each check. Each mount point receives its own low-space state; a warning is sent at 90% usage, repeated every 30 minutes while still critical, and reset when the mount recovers or disappears. Sustained critical CPU usage uses a concise notification.
 - `src/modules/scan_sys.rs` gathers static system information.
+- [Metrics reference](metrics.md) documents the published units, collector intervals, and current unavailable-reading behavior.
 - `src/modules/backup.rs` creates TAR archives and wraps them with the selected compression encoder.
 - `src/socket/` contains bounded Unix-socket framing, command validation, and request handling shared by the daemon and Guardian.
 - `src/port/` contains port-scanning functionality.
@@ -21,7 +22,7 @@ The daemon listens on `/run/aeon/AEON.sock`, not a shared path under `/tmp`. The
 
 The socket path is shared by the daemon and Guardian through the `AEON_SOCKET_PATH` environment variable. An explicit `AEON_SOCKET_PATH` takes precedence. For manual runs without that override, AEON uses `$XDG_RUNTIME_DIR/aeon/AEON.sock` when `XDG_RUNTIME_DIR` is available; otherwise it falls back to `/run/aeon/AEON.sock`. Before binding, the socket helper creates missing parent directories recursively with mode `0700`; permissions on existing directories are left unchanged, so the systemd-managed `0750` directory is preserved. The binder does not remove an existing filesystem entry before binding, and daemon startup fails when the socket cannot be created. This avoids silently replacing an unrelated file or masking an IPC startup failure.
 
-Guardian communicates with the daemon through this local Unix socket. The CLI handles service-control commands through systemd and does not require direct socket access. Guardian bounds socket requests with a three-second timeout, so a stalled socket read cannot freeze its monitoring loop.
+Guardian communicates with the daemon through this local Unix socket. The CLI uses systemd for service-control commands and connects to the daemon socket for monitoring snapshots. The client honors `AEON_SOCKET_PATH`, prefers an existing per-user runtime socket, and falls back to the systemd-managed socket. Guardian bounds socket requests with a three-second timeout, so a stalled socket read cannot freeze its monitoring loop.
 
 The installer configures the daemon to run as the invoking, non-root user with the `aeon` group. Guardian runs as root because it needs permission to ask systemd to restart the system service. Its restart command is fixed to `AEON.service`, uses `systemctl --no-block`, and is limited by a cooldown; no shell is invoked and no process is selected by name. Review the Guardian unit before installation because it is a privileged service.
 
