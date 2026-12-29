@@ -67,7 +67,7 @@ For CPU temperature and GPU readings, zero is therefore not sufficient to distin
 
 The current notification thresholds are separate from the JSON metric units:
 
-- Disk warnings start at 90% used, are tracked independently per mount point, and repeat every 30 minutes while still critical. Recovery or disappearance resets that mount's warning state.
+- Disk warnings start at 90% used, are tracked independently per mount point, and repeat no more than once every 24 hours while still critical. The last notification time is stored in `~/.config/AEON/disk-warning-state.json`, so the interval continues across daemon restarts and system downtime. Recovery or disappearance is also persisted as a reset, so a new critical period triggers an immediate notification.
 - The configurable CPU warning threshold is expressed as a percentage. A separate critical notification is triggered after global CPU usage remains at or above 99% for at least 3 seconds.
 - RAM warning state is activated at 80% usage and resets after usage drops below the threshold.
 - Swap warnings start at 80% usage, repeat no more than once every 30 minutes while usage remains critical, and reset after usage drops below the threshold or swap capacity becomes unavailable.

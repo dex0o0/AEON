@@ -1,12 +1,16 @@
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    io,
+    fs::{self, OpenOptions},
+    io::{self, Write},
     net::IpAddr,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::PathBuf,
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::{process::Command, time::timeout};
@@ -15,7 +19,8 @@ static NETWORK_IS_UP: AtomicBool = AtomicBool::new(false);
 static MEM_WARNING_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 const DISK_WARNING_THRESHOLD: f64 = 0.90;
-const DISK_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
+const DISK_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const DISK_WARNING_STATE_VERSION: u32 = 1;
 const SWAP_WARNING_THRESHOLD: f64 = 0.80;
 const SWAP_WARNING_REPEAT_INTERVAL: Duration = Duration::from_secs(30 * 60);
 
@@ -44,13 +49,56 @@ impl DiskWarning {
     }
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct PersistedDiskWarningState {
+    version: u32,
+    last_notified_unix_seconds: HashMap<String, u64>,
+}
+
 #[derive(Debug, Default)]
 struct DiskWarningTracker {
-    last_notified: HashMap<String, Instant>,
+    last_notified: HashMap<String, u64>,
+    state_path: Option<PathBuf>,
 }
 
 impl DiskWarningTracker {
-    fn update(&mut self, active_warnings: &[DiskWarning], now: Instant) -> Vec<String> {
+    fn load(state_path: PathBuf) -> io::Result<Self> {
+        let last_notified = match fs::read(&state_path) {
+            Ok(contents) => match serde_json::from_slice::<PersistedDiskWarningState>(&contents) {
+                Ok(state) if state.version == DISK_WARNING_STATE_VERSION => {
+                    state.last_notified_unix_seconds
+                }
+                Ok(state) => {
+                    eprintln!(
+                        "Unsupported disk warning state version {}; starting with fresh alert state.",
+                        state.version
+                    );
+                    HashMap::new()
+                }
+                Err(error) => {
+                    eprintln!(
+                        "Could not parse disk warning state '{}': {error}; starting with fresh alert state.",
+                        state_path.display()
+                    );
+                    HashMap::new()
+                }
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => HashMap::new(),
+            Err(error) => return Err(error),
+        };
+
+        Ok(Self {
+            last_notified,
+            state_path: Some(state_path),
+        })
+    }
+
+    fn update(
+        &mut self,
+        active_warnings: &[DiskWarning],
+        now: SystemTime,
+    ) -> io::Result<Vec<String>> {
+        let previous_state = self.last_notified.clone();
         let active_mount_points: HashSet<&str> = active_warnings
             .iter()
             .map(|warning| warning.mount_point.as_str())
@@ -60,29 +108,73 @@ impl DiskWarningTracker {
         self.last_notified
             .retain(|mount_point, _| active_mount_points.contains(mount_point.as_str()));
 
-        active_warnings
+        let now_unix_seconds = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+
+        let notifications = active_warnings
             .iter()
             .filter_map(|warning| {
                 let reminder_due =
                     self.last_notified
                         .get(&warning.mount_point)
                         .is_none_or(|last_sent| {
-                            now.saturating_duration_since(*last_sent)
-                                >= DISK_WARNING_REPEAT_INTERVAL
+                            now_unix_seconds.saturating_sub(*last_sent)
+                                >= DISK_WARNING_REPEAT_INTERVAL.as_secs()
                         });
 
                 if !reminder_due {
                     return None;
                 }
 
-                self.last_notified.insert(warning.mount_point.clone(), now);
+                self.last_notified
+                    .insert(warning.mount_point.clone(), now_unix_seconds);
 
                 Some(format!(
                     "Low disk space: {} is {}% full.",
                     warning.mount_point, warning.usage_percent
                 ))
             })
-            .collect()
+            .collect();
+
+        if self.last_notified != previous_state
+            && let Err(error) = self.persist()
+        {
+            self.last_notified = previous_state;
+            return Err(error);
+        }
+
+        Ok(notifications)
+    }
+
+    fn persist(&self) -> io::Result<()> {
+        let Some(state_path) = &self.state_path else {
+            return Ok(());
+        };
+
+        if let Some(parent) = state_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let state = PersistedDiskWarningState {
+            version: DISK_WARNING_STATE_VERSION,
+            last_notified_unix_seconds: self.last_notified.clone(),
+        };
+        let contents = serde_json::to_vec(&state)
+            .map_err(|error| io::Error::other(format!("serialize disk warning state: {error}")))?;
+
+        let temporary_path = state_path.with_extension("tmp");
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temporary_path)?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        file.write_all(&contents)?;
+        file.sync_all()?;
+        drop(file);
+
+        fs::rename(&temporary_path, state_path)?;
+        Ok(())
     }
 }
 
@@ -164,6 +256,16 @@ impl Default for Systate {
             swap_usage: Mutex::new(0.0),
             swap_warning_tracker: Mutex::new(SwapWarningTracker::default()),
         }
+    }
+}
+
+impl Idisks {
+    pub fn with_state_file(path: PathBuf) -> io::Result<Self> {
+        let disk_warning_tracker = DiskWarningTracker::load(path)?;
+        Ok(Self {
+            disk_warning_tracker,
+            ..Self::default()
+        })
     }
 }
 
@@ -296,8 +398,16 @@ pub fn check_disk(state: &mut Idisks) {
             .collect::<Vec<_>>()
     };
 
-    let now = Instant::now();
-    let notifications = state.disk_warning_tracker.update(&active_warnings, now);
+    let notifications = match state
+        .disk_warning_tracker
+        .update(&active_warnings, SystemTime::now())
+    {
+        Ok(notifications) => notifications,
+        Err(error) => {
+            eprintln!("Could not persist disk warning state: {error}");
+            Vec::new()
+        }
+    };
 
     state
         .disk_warining_active

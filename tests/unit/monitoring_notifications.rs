@@ -2,13 +2,30 @@ use super::{
     DISK_WARNING_REPEAT_INTERVAL, DiskWarning, DiskWarningTracker, SWAP_WARNING_REPEAT_INTERVAL,
     SwapWarningTracker, cpu_critical_message,
 };
-use std::time::{Duration, Instant};
+use std::fs;
+use std::path::PathBuf;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn warning(mount_point: &str, usage_percent: u8) -> DiskWarning {
     DiskWarning {
         mount_point: mount_point.to_string(),
         usage_percent,
     }
+}
+
+fn unix_time(seconds: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(seconds)
+}
+
+fn temporary_state_path() -> PathBuf {
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    std::env::temp_dir().join(format!(
+        "aeon-disk-warning-state-{}-{unique}.json",
+        std::process::id()
+    ))
 }
 
 #[test]
@@ -21,68 +38,148 @@ fn disk_warning_threshold_is_ninety_percent() {
 #[test]
 fn sends_a_disk_warning_the_first_time_it_becomes_critical() {
     let mut tracker = DiskWarningTracker::default();
-    let now = Instant::now();
+    let now = unix_time(1_000);
 
-    let messages = tracker.update(&[warning("/", 95)], now);
+    let messages = tracker.update(&[warning("/", 95)], now).unwrap();
 
     assert_eq!(messages, ["Low disk space: / is 95% full."]);
 }
 
 #[test]
-fn repeats_disk_warning_after_the_reminder_interval() {
+fn repeats_disk_warning_after_twenty_four_hours_if_still_critical() {
     let mut tracker = DiskWarningTracker::default();
-    let now = Instant::now();
+    let now = unix_time(1_000);
     let active = [warning("/home", 97)];
 
-    assert_eq!(tracker.update(&active, now).len(), 1);
+    assert_eq!(tracker.update(&active, now).unwrap().len(), 1);
     assert!(
         tracker
             .update(
                 &active,
                 now + DISK_WARNING_REPEAT_INTERVAL - Duration::from_secs(1)
             )
+            .unwrap()
             .is_empty()
     );
 
-    let reminders = tracker.update(&active, now + DISK_WARNING_REPEAT_INTERVAL);
+    let reminders = tracker
+        .update(&active, now + DISK_WARNING_REPEAT_INTERVAL)
+        .unwrap();
     assert_eq!(reminders, ["Low disk space: /home is 97% full."]);
 }
 
 #[test]
-fn resolved_disk_warning_is_reset_and_notifies_again_if_it_reappears() {
+fn resolved_disk_warning_notifies_again_immediately_within_the_same_day() {
     let mut tracker = DiskWarningTracker::default();
-    let now = Instant::now();
+    let now = unix_time(1_000);
     let active = [warning("/", 92)];
 
-    assert_eq!(tracker.update(&active, now).len(), 1);
+    assert_eq!(tracker.update(&active, now).unwrap().len(), 1);
     assert!(
         tracker
             .update(&[], now + Duration::from_secs(60))
+            .unwrap()
             .is_empty()
     );
 
-    let notifications = tracker.update(&active, now + Duration::from_secs(120));
+    let notifications = tracker
+        .update(&active, now + Duration::from_secs(120))
+        .unwrap();
     assert_eq!(notifications.len(), 1);
 }
 
 #[test]
 fn tracks_each_mount_point_independently() {
     let mut tracker = DiskWarningTracker::default();
-    let now = Instant::now();
+    let now = unix_time(1_000);
     let both = [warning("/", 95), warning("/home", 96)];
 
-    assert_eq!(tracker.update(&both, now).len(), 2);
+    assert_eq!(tracker.update(&both, now).unwrap().len(), 2);
     assert!(
         tracker
             .update(&[warning("/", 95)], now + Duration::from_secs(60))
+            .unwrap()
             .is_empty()
     );
 
-    let home_returns = tracker.update(
-        &[warning("/", 95), warning("/home", 96)],
-        now + Duration::from_secs(120),
-    );
+    let home_returns = tracker
+        .update(
+            &[warning("/", 95), warning("/home", 96)],
+            now + Duration::from_secs(120),
+        )
+        .unwrap();
     assert_eq!(home_returns, ["Low disk space: /home is 96% full."]);
+}
+
+#[test]
+fn disk_warning_timestamps_survive_tracker_restart() {
+    let path = temporary_state_path();
+    let active = [warning("/home", 97)];
+    let first_warning_time = unix_time(10_000);
+
+    {
+        let mut tracker = DiskWarningTracker::load(path.clone()).unwrap();
+        assert_eq!(
+            tracker.update(&active, first_warning_time).unwrap().len(),
+            1
+        );
+    }
+
+    {
+        let mut restarted_tracker = DiskWarningTracker::load(path.clone()).unwrap();
+        assert!(
+            restarted_tracker
+                .update(
+                    &active,
+                    first_warning_time + DISK_WARNING_REPEAT_INTERVAL - Duration::from_secs(1)
+                )
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            restarted_tracker
+                .update(&active, first_warning_time + DISK_WARNING_REPEAT_INTERVAL)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn recovered_mount_state_is_cleared_across_tracker_restart() {
+    let path = temporary_state_path();
+    let active = [warning("/", 92)];
+    let first_warning_time = unix_time(20_000);
+
+    {
+        let mut tracker = DiskWarningTracker::load(path.clone()).unwrap();
+        assert_eq!(
+            tracker.update(&active, first_warning_time).unwrap().len(),
+            1
+        );
+        assert!(
+            tracker
+                .update(&[], first_warning_time + Duration::from_secs(60))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    {
+        let mut restarted_tracker = DiskWarningTracker::load(path.clone()).unwrap();
+        assert_eq!(
+            restarted_tracker
+                .update(&active, first_warning_time + Duration::from_secs(120))
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    fs::remove_file(path).unwrap();
 }
 
 #[test]
