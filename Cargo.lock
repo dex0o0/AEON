@@ -6,7 +6,6 @@ version = 4
 name = "AEON"
 version = "0.1.25"
 dependencies = [
- "axum",
  "bytes",
  "bzip2",
  "chrono",
@@ -14,8 +13,6 @@ dependencies = [
  "clap_complete",
  "colored",
  "flate2",
- "gzip",
- "indicatif",
  "libc",
  "local-ip-address",
  "machine-info",
@@ -25,9 +22,7 @@ dependencies = [
  "notify-rust",
  "nvml-wrapper 0.12.1",
  "parking_lot",
- "rand 0.9.5",
  "rayon",
- "reqwest",
  "serde",
  "serde_json",
  "socket2",
@@ -36,9 +31,9 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tower-http",
- "update",
  "walkdir",
  "xz2",
+
 ]
 
 [[package]]

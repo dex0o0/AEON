@@ -63,11 +63,9 @@ fn average_gpu_temperature(temperatures: impl IntoIterator<Item = u32>) -> u32 {
                 )
             });
 
-    if count == 0 {
-        0
-    } else {
-        (sum / count).min(u64::from(u32::MAX)) as u32
-    }
+    sum.checked_div(count)
+        .unwrap_or_default()
+        .min(u64::from(u32::MAX)) as u32
 }
 
 impl Sysinfo {

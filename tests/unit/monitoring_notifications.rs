@@ -98,6 +98,7 @@ fn tracks_each_mount_point_independently() {
     assert!(
         tracker
             .update(&[warning("/", 95)], now + Duration::from_secs(60))
+            .unwrap()
             .is_empty()
     );
 
@@ -118,7 +119,10 @@ fn disk_warning_timestamps_survive_tracker_restart() {
 
     {
         let mut tracker = DiskWarningTracker::load(path.clone()).unwrap();
-        assert_eq!(tracker.update(&active, first_warning_time).unwrap().len(), 1);
+        assert_eq!(
+            tracker.update(&active, first_warning_time).unwrap().len(),
+            1
+        );
     }
 
     {
@@ -152,7 +156,10 @@ fn recovered_mount_state_is_cleared_across_tracker_restart() {
 
     {
         let mut tracker = DiskWarningTracker::load(path.clone()).unwrap();
-        assert_eq!(tracker.update(&active, first_warning_time).unwrap().len(), 1);
+        assert_eq!(
+            tracker.update(&active, first_warning_time).unwrap().len(),
+            1
+        );
         assert!(
             tracker
                 .update(&[], first_warning_time + Duration::from_secs(60))

@@ -165,7 +165,9 @@ async fn run() -> io::Result<()> {
 
     let state = Arc::new(RwLock::new(Systate::default()));
     let disk_warning_state_path = homedir.join(DISK_WARNING_STATE_PATH);
-    let idisk = Arc::new(RwLock::new(Idisks::with_state_file(disk_warning_state_path)?));
+    let idisk = Arc::new(RwLock::new(Idisks::with_state_file(
+        disk_warning_state_path,
+    )?));
     let icpu = Arc::new(RwLock::new(Icpu::default()));
 
     let static_info = {
