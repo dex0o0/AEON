@@ -26,6 +26,7 @@ AEON is an experimental, Linux-oriented system monitoring daemon and command-lin
 | `src/socket/` | Unix-socket communication |
 | `src/port/` | Port-scanning code |
 | `install.AEON.sh` | Linux system installer |
+| `tests/` | Rust unit tests (`tests/unit/`) and shell integration checks |
 | `docs/` | Architecture and backup documentation |
 
 See [the architecture overview](docs/architecture.md) for component boundaries and current runtime behavior.
