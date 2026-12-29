@@ -64,10 +64,13 @@ Show or control the systemd service:
 
 ```bash
 aeoncli srv status
+aeoncli srv status --json
 aeoncli srv start
 aeoncli srv restart
 aeoncli srv stop
 ```
+
+Use `aeoncli srv status --json` for stable JSON service state. The output includes `schema_version`, unit load/active/sub states, enablement state, main PID, process exit status, and systemd result; unavailable properties are `null`. The original `aeoncli srv status` output remains unchanged.
 
 Read live monitoring data as JSON:
 

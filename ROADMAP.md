@@ -32,7 +32,7 @@ This roadmap describes the intended direction of AEON. Items are proposals or pl
 
 - [x] Validate CPU threshold configuration and report malformed or out-of-range values with actionable errors.
 - [x] Derive the CLI version from Cargo package metadata and test that they stay synchronized.
-- [ ] Add stable machine-readable output for systemd service status.
+- [x] Add versioned, stable JSON output for systemd service status.
 - [x] Add machine-readable monitoring snapshots through `aeoncli monitor` (CPU, GPU, disk, RAM, and swap).
 - [ ] Improve backup exclusions with explicit relative-path or glob semantics, while preserving a clear compatibility story.
 - [ ] Add tests for CLI argument parsing and configuration handling.
