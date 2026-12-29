@@ -48,7 +48,7 @@ fn sends_a_disk_warning_the_first_time_it_becomes_critical() {
 #[test]
 fn repeats_disk_warning_after_twenty_four_hours_if_still_critical() {
     let mut tracker = DiskWarningTracker::default();
-    let now = Instant::now();
+    let now = unix_time(1_000);
     let active = [warning("/home", 97)];
 
     assert_eq!(tracker.update(&active, now).unwrap().len(), 1);
@@ -71,10 +71,10 @@ fn repeats_disk_warning_after_twenty_four_hours_if_still_critical() {
 #[test]
 fn resolved_disk_warning_notifies_again_immediately_within_the_same_day() {
     let mut tracker = DiskWarningTracker::default();
-    let now = Instant::now();
+    let now = unix_time(1_000);
     let active = [warning("/", 92)];
 
-    assert_eq!(tracker.update(&active, now).len(), 1);
+    assert_eq!(tracker.update(&active, now).unwrap().len(), 1);
     assert!(
         tracker
             .update(&[], now + Duration::from_secs(60))
@@ -91,10 +91,10 @@ fn resolved_disk_warning_notifies_again_immediately_within_the_same_day() {
 #[test]
 fn tracks_each_mount_point_independently() {
     let mut tracker = DiskWarningTracker::default();
-    let now = Instant::now();
+    let now = unix_time(1_000);
     let both = [warning("/", 95), warning("/home", 96)];
 
-    assert_eq!(tracker.update(&both, now).len(), 2);
+    assert_eq!(tracker.update(&both, now).unwrap().len(), 2);
     assert!(
         tracker
             .update(&[warning("/", 95)], now + Duration::from_secs(60))
@@ -109,7 +109,6 @@ fn tracks_each_mount_point_independently() {
         .unwrap();
     assert_eq!(home_returns, ["Low disk space: /home is 96% full."]);
 }
-
 
 #[test]
 fn disk_warning_timestamps_survive_tracker_restart() {

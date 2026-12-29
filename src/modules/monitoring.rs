@@ -163,8 +163,9 @@ impl DiskWarningTracker {
             version: DISK_WARNING_STATE_VERSION,
             last_notified_unix_seconds: self.last_notified.clone(),
         };
-        let contents = serde_json::to_vec(&state)
-            .map_err(|error| io::Error::other(format!("serialize disk warning state: {error}")))?;
+        let contents = serde_json::to_vec(&state).map_err(|error| {
+            io::Error::other(format!("serialize disk warning state: {error}"))
+        })?;
 
         let temporary_path = state_path.with_extension("tmp");
         let mut file = OpenOptions::new()
