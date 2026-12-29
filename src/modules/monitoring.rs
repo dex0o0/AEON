@@ -316,13 +316,12 @@ fn contains_ascii_case_insensitive(value: &str, needle: &str) -> bool {
 }
 
 fn is_cpu_component_label(label: &str) -> bool {
-    contains_ascii_case_insensitive(label, "cpu")
-        || contains_ascii_case_insensitive(label, "core")
+    contains_ascii_case_insensitive(label, "cpu") || contains_ascii_case_insensitive(label, "core")
 }
 
 fn cpu_temperature() -> u32 {
-    let components = CPU_COMPONENTS
-        .get_or_init(|| Mutex::new(Components::new_with_refreshed_list()));
+    let components =
+        CPU_COMPONENTS.get_or_init(|| Mutex::new(Components::new_with_refreshed_list()));
     let mut components = components.lock().unwrap();
     components.refresh(false);
 
