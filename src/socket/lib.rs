@@ -44,9 +44,7 @@ fn resolve_client_socket_path(
     }
 
     let runtime_socket = runtime_dir.map(|dir| PathBuf::from(dir).join("aeon/AEON.sock"));
-    if runtime_socket_exists
-        && let Some(path) = runtime_socket.as_ref()
-    {
+    if runtime_socket_exists && let Some(path) = runtime_socket.as_ref() {
         return path.clone();
     }
 

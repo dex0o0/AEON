@@ -43,7 +43,5 @@ socket2 = "0.6.2"
 sysinfo = "0.37.2"
 tar = "0.4.44"
 tokio = {version="1.49.0" , features=["full"] } 
-tokio-util ={version="0.7.18",features=["codec"]} 
-tower-http = {version = "0.6.8" , features=["cors"]}
 walkdir = "2.5.0"
 xz2 = "0.1.7"
