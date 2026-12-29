@@ -5,6 +5,7 @@ use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::{Shell, generate};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     env, fs,
     io::{self, Write},
     path::PathBuf,
@@ -14,6 +15,9 @@ use std::{
 use tokio::{net::UnixStream, time::timeout};
 
 const MONITOR_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+const SERVICE_UNIT: &str = "AEON.service";
+const SERVICE_STATUS_PROPERTIES: &str =
+    "LoadState,ActiveState,SubState,UnitFileState,MainPID,ExecMainStatus,Result";
 
 //consts values
 // const CONF_DIR:&str="/tmp/AEON/system";
@@ -76,6 +80,105 @@ enum MonitorAction {
     Disk,
 }
 
+#[derive(Deserialize, Serialize, Debug, PartialEq, Eq)]
+struct ServiceStatus {
+    schema_version: u8,
+    unit: String,
+    load_state: Option<String>,
+    active_state: Option<String>,
+    sub_state: Option<String>,
+    unit_file_state: Option<String>,
+    main_pid: Option<u32>,
+    exec_main_status: Option<i32>,
+    result: Option<String>,
+}
+
+fn optional_status_property(properties: &BTreeMap<String, String>, key: &str) -> Option<String> {
+    properties
+        .get(key)
+        .filter(|value| !value.is_empty() && value.as_str() != "n/a")
+        .cloned()
+}
+
+fn parse_numeric_status_property<T>(
+    properties: &BTreeMap<String, String>,
+    key: &str,
+) -> io::Result<Option<T>>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    match properties.get(key).map(String::as_str) {
+        None | Some("") | Some("n/a") => Ok(None),
+        Some(value) => value.parse().map(Some).map_err(|error| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("systemd returned an invalid {key} value '{value}': {error}"),
+            )
+        }),
+    }
+}
+
+fn parse_service_status_properties(output: &str) -> io::Result<ServiceStatus> {
+    let properties = output
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect::<BTreeMap<_, _>>();
+
+    Ok(ServiceStatus {
+        schema_version: 1,
+        unit: SERVICE_UNIT.to_string(),
+        load_state: optional_status_property(&properties, "LoadState"),
+        active_state: optional_status_property(&properties, "ActiveState"),
+        sub_state: optional_status_property(&properties, "SubState"),
+        unit_file_state: optional_status_property(&properties, "UnitFileState"),
+        main_pid: parse_numeric_status_property(&properties, "MainPID")?,
+        exec_main_status: parse_numeric_status_property(&properties, "ExecMainStatus")?,
+        result: optional_status_property(&properties, "Result"),
+    })
+}
+
+fn read_service_status() -> io::Result<ServiceStatus> {
+    let property_argument = format!("--property={SERVICE_STATUS_PROPERTIES}");
+    let output = bash::new("systemctl")
+        .args(["show", "--no-pager"])
+        .arg(property_argument)
+        .arg(SERVICE_UNIT)
+        .output()?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr.trim();
+        return Err(io::Error::other(if detail.is_empty() {
+            format!("systemctl show failed with status {}", output.status)
+        } else {
+            format!("systemctl show failed: {detail}")
+        }));
+    }
+
+    let properties = String::from_utf8(output.stdout).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("systemctl returned non-UTF-8 service status data: {error}"),
+        )
+    })?;
+
+    parse_service_status_properties(&properties)
+}
+
+fn print_service_status_json() -> io::Result<()> {
+    let status = read_service_status()?;
+    let json = serde_json::to_string_pretty(&status).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("failed to serialize service status JSON: {error}"),
+        )
+    })?;
+    println!("{json}");
+    Ok(())
+}
+
 impl MonitorAction {
     fn request(self) -> &'static str {
         match self {
@@ -106,7 +209,10 @@ pub enum Config {
         value: u8,
     },
     #[command(about = "show status service")]
-    Status,
+    Status {
+        #[arg(long, help = "Print stable JSON service status")]
+        json: bool,
+    },
     #[command(about = "restarted service")]
     Restart,
     #[command(about = "started service")]
@@ -216,13 +322,17 @@ async fn main() -> io::Result<()> {
                 };
                 save_conf(conf).await;
             }
-            Config::Status => {
-                let out = bash::new("systemctl")
-                    .args(["status", "AEON.service"])
-                    .output()
-                    .expect("can not run code");
+            Config::Status { json } => {
+                if json {
+                    print_service_status_json()?;
+                } else {
+                    let out = bash::new("systemctl")
+                        .args(["status", "AEON.service"])
+                        .output()
+                        .expect("can not run code");
 
-                println!("{}", String::from_utf8_lossy(&out.stdout));
+                    println!("{}", String::from_utf8_lossy(&out.stdout));
+                }
             }
             Config::Start => {
                 let out = bash::new("systemctl")
