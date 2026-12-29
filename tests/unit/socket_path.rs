@@ -24,7 +24,6 @@ fn falls_back_to_system_runtime_path_without_environment_overrides() {
     assert_eq!(path, PathBuf::from(DEFAULT_SOCKET_PATH));
 }
 
-
 #[test]
 fn explicit_socket_override_has_highest_priority() {
     let path = resolve_client_socket_path(
@@ -38,8 +37,7 @@ fn explicit_socket_override_has_highest_priority() {
 
 #[test]
 fn existing_user_socket_is_preferred() {
-    let path =
-        resolve_client_socket_path(None, Some(OsString::from("/run/user/1000")), true, true);
+    let path = resolve_client_socket_path(None, Some(OsString::from("/run/user/1000")), true, true);
     assert_eq!(path, PathBuf::from("/run/user/1000/aeon/AEON.sock"));
 }
 

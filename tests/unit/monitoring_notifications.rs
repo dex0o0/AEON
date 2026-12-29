@@ -1,4 +1,7 @@
-use super::{DISK_WARNING_REPEAT_INTERVAL, DiskWarning, DiskWarningTracker, cpu_critical_message, SWAP_WARNING_REPEAT_INTERVAL, SwapWarningTracker};
+use super::{
+    DISK_WARNING_REPEAT_INTERVAL, DiskWarning, DiskWarningTracker, SWAP_WARNING_REPEAT_INTERVAL,
+    SwapWarningTracker, cpu_critical_message,
+};
 use std::time::{Duration, Instant};
 
 fn warning(mount_point: &str, usage_percent: u8) -> DiskWarning {
@@ -87,7 +90,6 @@ fn cpu_critical_notification_is_short_and_clear() {
     assert_eq!(cpu_critical_message(100.0), "CPU usage critical: 100%.");
 }
 
-
 #[test]
 fn swap_warning_starts_at_eighty_percent() {
     let mut tracker = SwapWarningTracker::default();
@@ -102,7 +104,9 @@ fn swap_warning_repeats_only_after_the_reminder_interval() {
     let now = Instant::now();
     assert!(tracker.should_notify(100, 90, now));
     assert!(!tracker.should_notify(
-        100, 90, now + SWAP_WARNING_REPEAT_INTERVAL - Duration::from_secs(1)
+        100,
+        90,
+        now + SWAP_WARNING_REPEAT_INTERVAL - Duration::from_secs(1)
     ));
     assert!(tracker.should_notify(100, 90, now + SWAP_WARNING_REPEAT_INTERVAL));
 }

@@ -56,7 +56,6 @@ fn cli_accepts_cpu_threshold_boundaries() {
     assert!(Cli::try_parse_from(["aeoncli", "srv", "cputsh", "100"]).is_ok());
 }
 
-
 #[test]
 fn monitor_commands_are_available() {
     for args in [

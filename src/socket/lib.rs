@@ -57,7 +57,6 @@ fn resolve_client_socket_path(
     runtime_socket.unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET_PATH))
 }
 
-
 fn resolve_socket_path(
     socket_override: Option<OsString>,
     runtime_dir: Option<OsString>,
