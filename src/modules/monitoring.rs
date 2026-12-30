@@ -15,8 +15,54 @@ use std::{
 use sysinfo::{Components, Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::{process::Command, time::timeout};
 
-static NETWORK_IS_UP: AtomicBool = AtomicBool::new(false);
 static MEM_WARNING_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+const NETWORK_TRANSITION_CONFIRMATIONS: u8 = 2;
+const NETWORK_PROBE_TARGETS: [&str; 2] = ["1.1.1.1", "8.8.8.8"];
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum NetworkStatus {
+    #[default]
+    Unknown,
+    Online,
+    Offline,
+}
+
+#[derive(Debug, Default)]
+pub struct NetworkStatusTracker {
+    status: NetworkStatus,
+    consecutive_successes: u8,
+    consecutive_failures: u8,
+}
+
+impl NetworkStatusTracker {
+    pub fn status(&self) -> NetworkStatus {
+        self.status
+    }
+
+    /// Require consecutive observations before reporting a connectivity transition.
+    pub fn observe(&mut self, reachable: bool) -> Option<(NetworkStatus, NetworkStatus)> {
+        let next_status = if reachable {
+            self.consecutive_failures = 0;
+            self.consecutive_successes = self.consecutive_successes.saturating_add(1);
+            (self.consecutive_successes >= NETWORK_TRANSITION_CONFIRMATIONS)
+                .then_some(NetworkStatus::Online)
+        } else {
+            self.consecutive_successes = 0;
+            self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+            (self.consecutive_failures >= NETWORK_TRANSITION_CONFIRMATIONS)
+                .then_some(NetworkStatus::Offline)
+        }?;
+
+        if self.status == next_status {
+            return None;
+        }
+
+        let previous = self.status;
+        self.status = next_status;
+        Some((previous, next_status))
+    }
+}
 static CPU_COMPONENTS: OnceLock<Mutex<Components>> = OnceLock::new();
 
 const DISK_WARNING_THRESHOLD: f64 = 0.90;
@@ -477,29 +523,15 @@ fn parse_probe_target(target: &str) -> io::Result<IpAddr> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
-/// <center><h1>Ping function</h1></center>
-/// <hr/>
-/// <br/>
-/// <h5>Ping with</h5>
-/// <br/>
-/// unix command "ping 8.8.8.8"
-///
-/// you can use this function to other file
-///```
-// check_net("<ip address>").await;
-///```
-/// <h2>for example</h2>
-///
-/// ```
-// check_net("8.8.8.8").await;
-/// ```
-const PING_COMMAND_TIMEOUT: Duration = Duration::from_secs(6);
+/// Run one bounded ICMP probe. Exit code 1 means no reply; other failures
+/// are treated as probe errors so they cannot masquerade as an outage.
+const PING_COMMAND_TIMEOUT: Duration = Duration::from_secs(4);
 
 #[cfg(unix)]
 fn build_ping_command(address: IpAddr) -> Command {
     let mut command = Command::new("ping");
     command
-        .args(["-n", "-W", "5", "-c", "1"])
+        .args(["-n", "-W", "3", "-c", "1"])
         .arg(address.to_string())
         .kill_on_drop(true);
     command
@@ -518,41 +550,58 @@ async fn command_output_with_timeout(
 }
 
 #[cfg(unix)]
-pub async fn check_net(ip: &str) -> io::Result<()> {
-    let address = parse_probe_target(ip)?;
-
-    let mut command = build_ping_command(address);
-    let ping_result = command_output_with_timeout(&mut command, PING_COMMAND_TIMEOUT).await;
-
-    match ping_result {
-        Ok(output) => {
-            let was_net_up = NETWORK_IS_UP.load(Ordering::SeqCst);
-
-            if output.status.success() {
-                if !was_net_up {
-                    notif_send!("network is up");
-                    log_error!("network is up");
-                    NETWORK_IS_UP.store(true, Ordering::SeqCst);
-                }
-            } else if was_net_up {
-                notif_send!("network is down");
-                log_error!("network is down");
-                NETWORK_IS_UP.store(false, Ordering::SeqCst);
+fn classify_ping_output(output: &std::process::Output) -> io::Result<bool> {
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        Some(code) => {
+            let details = String::from_utf8_lossy(&output.stderr);
+            let details = details.trim();
+            if details.is_empty() {
+                Err(io::Error::other(format!("ping exited with status {code}")))
+            } else {
+                Err(io::Error::other(format!(
+                    "ping exited with status {code}: {details}"
+                )))
             }
         }
-        Err(error) => {
-            eprintln!("Failed to execute ping command:{}", error);
-            let was_net_up = NETWORK_IS_UP.load(Ordering::SeqCst);
-            if was_net_up {
-                let message = format!("network connection lost:{}", error);
-                notif_send!("{}", message);
-                log_error!("network connection lost");
-                NETWORK_IS_UP.store(false, Ordering::SeqCst);
-            }
-            return Err(error);
+        None => Err(io::Error::other(
+            "ping process terminated without an exit status",
+        )),
+    }
+}
+
+#[cfg(unix)]
+pub async fn check_net(ip: &str) -> io::Result<bool> {
+    let address = parse_probe_target(ip)?;
+    let mut command = build_ping_command(address);
+    let output = command_output_with_timeout(&mut command, PING_COMMAND_TIMEOUT).await?;
+    classify_ping_output(&output)
+}
+
+/// Treat the internet as reachable when either independent public endpoint replies.
+/// A command/runtime failure leaves the observation indeterminate instead of marking
+/// the network offline.
+#[cfg(unix)]
+pub async fn check_internet() -> io::Result<bool> {
+    let mut unreachable_targets = 0;
+    let mut last_error = None;
+
+    for target in NETWORK_PROBE_TARGETS {
+        match check_net(target).await {
+            Ok(true) => return Ok(true),
+            Ok(false) => unreachable_targets += 1,
+            Err(error) => last_error = Some(error),
         }
     }
-    Ok(())
+
+    if unreachable_targets == NETWORK_PROBE_TARGETS.len() {
+        Ok(false)
+    } else if let Some(error) = last_error {
+        Err(error)
+    } else {
+        Ok(false)
+    }
 }
 
 #[cfg(all(test, unix))]
