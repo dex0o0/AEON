@@ -26,7 +26,7 @@ Guardian communicates with the daemon through this local Unix socket. The CLI us
 
 The installer configures the daemon to run as the invoking, non-root user with the `aeon` group. Guardian runs as root because it needs permission to ask systemd to restart the system service. Its restart command is fixed to `AEON.service`, uses `systemctl --no-block`, and is limited by a cooldown; no shell is invoked and no process is selected by name. Review the Guardian unit before installation because it is a privileged service.
 
-The network reachability probe validates that its target is an IP address, passes each `ping` option as an individual argument, and enforces a six-second process deadline. The Linux `ping` process is killed if the deadline expires.
+The network reachability probe checks two independent public IP endpoints (`1.1.1.1` and `8.8.8.8`) and considers the internet reachable when either replies. It validates each target as an IP address, passes each `ping` option as an individual argument, and enforces a four-second process deadline. A normal no-reply exit is distinguished from a `ping` execution error; an execution error leaves the current connectivity state unchanged. The monitor requires two consecutive matching observations before changing state and sends desktop notifications only for confirmed transitions.
 
 Service output is sent to the systemd journal. The installer does not create a per-user logrotate rule because the daemon does not write to the log-file path used by the old installer.
 

@@ -405,6 +405,7 @@ async fn monitor_disk(
 
 async fn monitor_network(mut shutdown: watch::Receiver<bool>) -> io::Result<()> {
     let mut ticker = interval(Duration::from_secs(60));
+    let mut status = monitoring::NetworkStatusTracker::default();
 
     loop {
         tokio::select! {
@@ -412,9 +413,38 @@ async fn monitor_network(mut shutdown: watch::Receiver<bool>) -> io::Result<()> 
             _ = ticker.tick() => {
                 tokio::select! {
                     _ = wait_for_shutdown(&mut shutdown) => return Ok(()),
-                    result = monitoring::check_net("8.8.8.8") => {
-                        if let Err(error) = result {
-                            eprintln!("Network monitoring probe failed: {error}");
+                    result = monitoring::check_internet() => {
+                        match result {
+                            Ok(reachable) => {
+                                if let Some((previous, current)) = status.observe(reachable) {
+                                    let message = match (previous, current) {
+                                        (monitoring::NetworkStatus::Unknown, monitoring::NetworkStatus::Online) => {
+                                            "Internet connection available."
+                                        }
+                                        (monitoring::NetworkStatus::Offline, monitoring::NetworkStatus::Online) => {
+                                            "Internet connection restored."
+                                        }
+                                        (_, monitoring::NetworkStatus::Offline) => {
+                                            "Internet connection unavailable."
+                                        }
+                                        _ => continue,
+                                    };
+
+                                    if let Err(error) =
+                                        aeon::daemon::notif::Notif::send("AEON", message.to_string())
+                                    {
+                                        eprintln!("Failed to send network notification: {error}");
+                                    }
+                                    if let Err(error) =
+                                        aeon::daemon::log::Log::save_log("SYSTEM", message.to_string())
+                                    {
+                                        eprintln!("Failed to record network status: {error}");
+                                    }
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("Network monitoring probe failed: {error}");
+                            }
                         }
                     }
                 }

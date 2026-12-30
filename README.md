@@ -7,7 +7,7 @@ AEON is an experimental, Linux-oriented system monitoring daemon and command-lin
 ## Features
 
 - Periodic monitoring for CPU, memory, swap, disk usage, and process activity.
-- Network reachability probing with validated IP input, separate `ping` arguments, and a bounded execution time; static CPU/GPU information and live GPU usage where supported.
+- Network reachability probing against two independent public IP endpoints, with bounded `ping` execution, debounced connectivity transitions, and desktop notifications; static CPU/GPU information and live GPU usage where supported.
 - Local daemon communication over a newline-framed Unix-domain socket with bounded frames and strict command validation.
 - Graceful `SIGINT`/`SIGTERM` shutdown, supervised background tasks, and bounded cleanup of active IPC clients.
 - CLI commands for service control, live monitoring snapshots, CPU-threshold configuration, shell completion, and backups.
