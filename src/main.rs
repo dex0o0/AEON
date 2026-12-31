@@ -9,7 +9,6 @@ use aeon::socket::{
     lib::{create_sock, socket_get_limited, socket_path},
 };
 use cli::DataConf;
-use mimalloc::MiMalloc;
 use parking_lot::RwLock;
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -22,9 +21,6 @@ use tokio::sync::watch;
 use tokio::task::{JoinError, JoinSet};
 use tokio::time::{interval, timeout};
 mod cli;
-
-#[global_allocator]
-static GLOBAL: MiMalloc = MiMalloc;
 
 const FILE_DATA_PATH: &str = ".config/AEON/config.json";
 const DISK_WARNING_STATE_PATH: &str = ".config/AEON/disk-warning-state.json";
